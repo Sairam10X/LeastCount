@@ -239,14 +239,34 @@ export function getPersonalizedState(
   const targetPlayer = state.players.find((p) => p.id === targetPlayerId);
   const isHost = targetPlayer?.isHost ?? false;
   const isSpectator = targetPlayer?.isSpectator ?? false;
+  const isEliminated = targetPlayer?.isEliminated ?? false;
 
   const myHand = state.hands[targetPlayerId] || [];
   const myHandTotal = calculateHandTotal(myHand, state.settings, state.cutJoker);
 
+  let spectatingPlayerId: string | null = null;
+  let spectatedHand: Card[] | null = null;
+  let spectatedHandTotal: number | null = null;
+
+  if (isEliminated && targetPlayer?.spectatingPlayerId && state.status === 'playing') {
+    const spectateTarget = state.players.find(
+      (p) =>
+        p.id === targetPlayer.spectatingPlayerId &&
+        !p.isEliminated &&
+        !p.isSpectator &&
+        p.id !== targetPlayerId
+    );
+    if (spectateTarget) {
+      spectatingPlayerId = spectateTarget.id;
+      spectatedHand = state.hands[spectateTarget.id] || [];
+      spectatedHandTotal = calculateHandTotal(spectatedHand, state.settings, state.cutJoker);
+    }
+  }
+
   const isMyTurn =
     state.status === 'playing' &&
     state.currentTurnPlayerId === targetPlayerId &&
-    !targetPlayer?.isEliminated &&
+    !isEliminated &&
     !isSpectator;
 
   const canShow =
@@ -290,8 +310,12 @@ export function getPersonalizedState(
     myId: targetPlayerId,
     isHost,
     isSpectator,
+    isEliminated,
     myHand,
     myHandTotal,
+    spectatingPlayerId,
+    spectatedHand,
+    spectatedHandTotal,
     isMyTurn,
     currentTurnPlayerId: state.currentTurnPlayerId,
     turnPhase: state.turnPhase,
@@ -300,6 +324,7 @@ export function getPersonalizedState(
     cutJoker: state.cutJoker || null,
     discardTop,
     lastDiscard: state.lastDiscard,
+    lastAction: state.lastAction || null,
     availablePickupCards: state.availablePickupCards || null,
     canShow,
     canDiscard,

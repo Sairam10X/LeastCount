@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   chooseAutoDiscard,
   getNextTurnPlayerId,
+  getPersonalizedState,
   validateDiscard,
   validateDraw,
   validateQuickMatchDiscard,
   validateShow,
 } from '../src/engine';
-import { Card, DEFAULT_SETTINGS } from '../src/types';
+import { AuthoritativeGameState, Card, DEFAULT_SETTINGS } from '../src/types';
 
 describe('Rules Engine Validations', () => {
   const hand: Card[] = [
@@ -153,5 +154,100 @@ describe('Rules Engine Validations', () => {
 
     expect(getNextTurnPlayerId(players, 'p1')).toBe('p3');
     expect(getNextTurnPlayerId(players, 'p3')).toBe('p1');
+  });
+
+  it('allows eliminated players to spectate an active player hand, while blocking active players', () => {
+    const authState: AuthoritativeGameState = {
+      roomCode: 'TEST',
+      status: 'playing',
+      roundNumber: 2,
+      settings: { ...DEFAULT_SETTINGS },
+      players: [
+        {
+          id: 'p1',
+          name: 'ActiveOne',
+          isHost: true,
+          connected: true,
+          isSpectator: false,
+          cardCount: 2,
+          score: 20,
+          roundScores: [20],
+          isEliminated: false,
+          sessionToken: 't1',
+          spectatingPlayerId: 'p2', // Should be ignored since p1 is NOT eliminated
+        },
+        {
+          id: 'p2',
+          name: 'ActiveTwo',
+          isHost: false,
+          connected: true,
+          isSpectator: false,
+          cardCount: 2,
+          score: 30,
+          roundScores: [30],
+          isEliminated: false,
+          sessionToken: 't2',
+        },
+        {
+          id: 'p3',
+          name: 'EliminatedPlayer',
+          isHost: false,
+          connected: true,
+          isSpectator: false,
+          cardCount: 0,
+          score: 110,
+          roundScores: [110],
+          isEliminated: true,
+          sessionToken: 't3',
+          spectatingPlayerId: 'p2',
+        },
+      ],
+      currentTurnPlayerId: 'p1',
+      turnPhase: 'action',
+      turnStartTime: null,
+      turnExpiresAt: null,
+      dealerPlayerId: 'p1',
+      hands: {
+        p1: [
+          { id: 'c1', suit: 'H', rank: '4' },
+          { id: 'c2', suit: 'S', rank: '5' },
+        ],
+        p2: [
+          { id: 'c3', suit: 'D', rank: 'K' },
+          { id: 'c4', suit: 'C', rank: '2' },
+        ],
+      },
+      stock: [],
+      discardPile: [{ id: 'd1', suit: 'H', rank: '9' }],
+      cutJoker: null,
+      lastDiscard: null,
+      lastAction: {
+        playerId: 'p2',
+        playerName: 'ActiveTwo',
+        type: 'draw_stock',
+        drawSource: 'stock',
+        timestamp: 1000,
+      },
+      availablePickupCards: null,
+      roundResults: null,
+      activityLog: [],
+      actionSeq: 5,
+      gameWinnerId: null,
+      lastActiveTimestamp: 1000,
+    };
+
+    // Active player p1 MUST NOT see p2's hand
+    const p1State = getPersonalizedState(authState, 'p1');
+    expect(p1State.isEliminated).toBe(false);
+    expect(p1State.spectatingPlayerId).toBeNull();
+    expect(p1State.spectatedHand).toBeNull();
+    expect(p1State.lastAction?.type).toBe('draw_stock');
+
+    // Eliminated player p3 CAN see p2's hand and hand total
+    const p3State = getPersonalizedState(authState, 'p3');
+    expect(p3State.isEliminated).toBe(true);
+    expect(p3State.spectatingPlayerId).toBe('p2');
+    expect(p3State.spectatedHand).toHaveLength(2);
+    expect(p3State.spectatedHandTotal).toBe(12); // K(10) + 2(2)
   });
 });

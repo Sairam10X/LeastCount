@@ -52,6 +52,9 @@ export class RoomDO extends DurableObject<Env> {
       if (this.state.cutJoker === undefined) {
         this.state.cutJoker = null;
       }
+      if (this.state.lastAction === undefined) {
+        this.state.lastAction = null;
+      }
       this.ensureHostAssigned();
     } else {
       this.state = {
@@ -70,6 +73,7 @@ export class RoomDO extends DurableObject<Env> {
         discardPile: [],
         cutJoker: null,
         lastDiscard: null,
+        lastAction: null,
         availablePickupCards: null,
         roundResults: null,
         activityLog: [],
@@ -277,6 +281,9 @@ export class RoomDO extends DurableObject<Env> {
         break;
       case 'quick_match_discard':
         await this.handleQuickMatch(ws, player, msg.cardIds, msg.seq);
+        break;
+      case 'spectate_player':
+        await this.handleSpectatePlayer(ws, player, msg.targetPlayerId);
         break;
       case 'chat':
         await this.handleChat(ws, player, msg.message);
@@ -534,6 +541,7 @@ export class RoomDO extends DurableObject<Env> {
     this.state.discardPile = [];
     this.state.cutJoker = null;
     this.state.lastDiscard = null;
+    this.state.lastAction = null;
     this.state.currentTurnPlayerId = null;
     this.state.turnPhase = 'action';
     this.state.turnExpiresAt = null;
@@ -542,6 +550,7 @@ export class RoomDO extends DurableObject<Env> {
       p.score = 0;
       p.roundScores = [];
       p.isEliminated = false;
+      p.spectatingPlayerId = null;
     }
 
     this.addLog('Game restarted by host. Back in lobby.', 'system');
@@ -604,6 +613,22 @@ export class RoomDO extends DurableObject<Env> {
 
     this.state.roundResults = null;
     this.state.status = 'playing';
+    this.state.lastAction = {
+      playerId: 'system',
+      playerName: 'Deck',
+      type: 'round_start',
+      timestamp: Date.now(),
+    };
+
+    // Clear invalid spectating targets if that player got eliminated
+    for (const p of this.state.players) {
+      if (p.spectatingPlayerId) {
+        const stillActive = activePlayers.some((ap) => ap.id === p.spectatingPlayerId);
+        if (!stillActive) {
+          p.spectatingPlayerId = null;
+        }
+      }
+    }
 
     // First turn goes to player immediately after the dealer
     const firstTurnId = getNextTurnPlayerId(
@@ -693,6 +718,13 @@ export class RoomDO extends DurableObject<Env> {
     if (isLevelMatch) {
       // LEVEL MATCH: Player need NOT pick any card! Turn is complete!
       this.state.availablePickupCards = null;
+      this.state.lastAction = {
+        playerId: player.id,
+        playerName: player.name,
+        type: 'match_discard',
+        discardedCards: discarded,
+        timestamp: Date.now(),
+      };
       const matchReason = isDiscardJoker
         ? 'with Joker (Wild Level Match)'
         : isTopJoker
@@ -713,6 +745,13 @@ export class RoomDO extends DurableObject<Env> {
       // DOES NOT MATCH: Player MUST pick 1 card!
       // They can pick from stock OR pick the card that was on top before their discard
       this.state.availablePickupCards = topCardBefore ? [topCardBefore] : null;
+      this.state.lastAction = {
+        playerId: player.id,
+        playerName: player.name,
+        type: 'discard',
+        discardedCards: discarded,
+        timestamp: Date.now(),
+      };
       this.state.turnPhase = 'draw';
       this.state.actionSeq++;
       this.addLog(
@@ -771,12 +810,23 @@ export class RoomDO extends DurableObject<Env> {
     }
 
     let drawnCard: Card | undefined;
+    const turnDiscardedCards =
+      this.state.lastDiscard?.playerId === player.id ? this.state.lastDiscard.cards : undefined;
+
     if (source === 'stock') {
       drawnCard = this.state.stock.pop();
       if (!drawnCard) {
         this.sendError(ws, 'No cards left in stock.');
         return;
       }
+      this.state.lastAction = {
+        playerId: player.id,
+        playerName: player.name,
+        type: 'draw_stock',
+        discardedCards: turnDiscardedCards,
+        drawSource: 'stock',
+        timestamp: Date.now(),
+      };
       this.addLog(`${player.name} drew a new card from stock.`);
     } else {
       // Drawn from available discard card
@@ -796,6 +846,15 @@ export class RoomDO extends DurableObject<Env> {
         this.state.discardPile.splice(idx, 1);
       }
       drawnCard = chosen;
+      this.state.lastAction = {
+        playerId: player.id,
+        playerName: player.name,
+        type: 'draw_discard',
+        discardedCards: turnDiscardedCards,
+        drawSource: 'discard',
+        pickedCard: chosen,
+        timestamp: Date.now(),
+      };
       this.addLog(
         `${player.name} picked ${chosen.rank}${chosen.suit === 'JOKER' ? '★' : chosen.suit} from the discard deck.`
       );
@@ -943,6 +1002,13 @@ export class RoomDO extends DurableObject<Env> {
       playerName: player.name,
       cards: discarded,
     };
+    this.state.lastAction = {
+      playerId: player.id,
+      playerName: player.name,
+      type: 'quick_match',
+      discardedCards: discarded,
+      timestamp: Date.now(),
+    };
 
     const cardNames = discarded.map((c) => `${c.rank}${c.suit === 'JOKER' ? '★' : c.suit}`).join(' ');
     this.addLog(`⚡ QUICK MATCH! ${player.name} slapped [${cardNames}] out of turn!`);
@@ -997,6 +1063,22 @@ export class RoomDO extends DurableObject<Env> {
           if (drawn) {
             this.state.hands[currentTurnId].push(drawn);
           }
+          this.state.lastAction = {
+            playerId: player.id,
+            playerName: player.name,
+            type: 'timeout',
+            discardedCards: [cardToDiscard],
+            drawSource: 'stock',
+            timestamp: Date.now(),
+          };
+        } else {
+          this.state.lastAction = {
+            playerId: player.id,
+            playerName: player.name,
+            type: 'match_discard',
+            discardedCards: [cardToDiscard],
+            timestamp: Date.now(),
+          };
         }
       }
       this.state.availablePickupCards = null;
@@ -1014,6 +1096,14 @@ export class RoomDO extends DurableObject<Env> {
       if (drawn) {
         this.state.hands[currentTurnId].push(drawn);
       }
+      this.state.lastAction = {
+        playerId: player.id,
+        playerName: player.name,
+        type: 'timeout',
+        discardedCards: this.state.lastDiscard?.playerId === player.id ? this.state.lastDiscard.cards : undefined,
+        drawSource: 'stock',
+        timestamp: Date.now(),
+      };
       this.state.availablePickupCards = null;
     }
 
@@ -1026,6 +1116,40 @@ export class RoomDO extends DurableObject<Env> {
 
     await this.saveState();
     this.broadcastSync();
+  }
+
+  private async handleSpectatePlayer(
+    ws: WebSocket,
+    player: PlayerInternal,
+    targetPlayerId: string | null
+  ): Promise<void> {
+    if (!player.isEliminated) {
+      this.sendError(ws, 'Only eliminated players can spectate other hands.');
+      return;
+    }
+
+    if (!targetPlayerId) {
+      player.spectatingPlayerId = null;
+    } else {
+      const target = this.state.players.find(
+        (p) =>
+          p.id === targetPlayerId &&
+          !p.isEliminated &&
+          !p.isSpectator &&
+          p.id !== player.id
+      );
+      if (!target) {
+        this.sendError(ws, 'Selected player is not currently active in this round.');
+        return;
+      }
+      player.spectatingPlayerId = target.id;
+    }
+
+    await this.saveState();
+    const personalized = getPersonalizedState(this.state, player.id);
+    try {
+      ws.send(JSON.stringify({ type: 'sync', state: personalized }));
+    } catch {}
   }
 
   private async handleChat(

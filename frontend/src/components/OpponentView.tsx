@@ -1,7 +1,6 @@
 import React from 'react';
 import { PlayerPublic } from 'shared';
-import { Card } from './Card';
-import { Crown, Wifi, WifiOff } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 interface OpponentViewProps {
   player: PlayerPublic;
@@ -9,6 +8,9 @@ interface OpponentViewProps {
   isDealer: boolean;
   turnTimeRemaining: number | null;
   chatMessage?: string;
+  canSpectate?: boolean;
+  isBeingSpectated?: boolean;
+  onSpectate?: () => void;
 }
 
 export const OpponentView: React.FC<OpponentViewProps> = ({
@@ -17,14 +19,31 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   isDealer,
   turnTimeRemaining,
   chatMessage,
+  canSpectate = false,
+  isBeingSpectated = false,
+  onSpectate,
 }) => {
+  const isClickableForSpectate = canSpectate && !player.isEliminated && !player.isSpectator;
+
   return (
     <div
+      onClick={isClickableForSpectate && onSpectate ? onSpectate : undefined}
+      title={
+        isClickableForSpectate
+          ? isBeingSpectated
+            ? `Currently spectating ${player.name} (tap to stop)`
+            : `Tap to spectate ${player.name}'s hand`
+          : undefined
+      }
       className={`relative flex items-center space-x-2 px-2.5 py-1.5 rounded-xl transition-all duration-300 flex-shrink-0 ${
-        isCurrentTurn
+        isBeingSpectated
+          ? 'bg-indigo-950/80 ring-2 ring-indigo-400 shadow-lg shadow-indigo-500/30'
+          : isCurrentTurn
           ? 'bg-amber-500/20 ring-2 ring-amber-400 shadow-lg shadow-amber-500/25 scale-102'
           : 'bg-slate-900/80 border border-slate-700/70 shadow'
-      } ${player.isEliminated ? 'opacity-40 grayscale' : ''}`}
+      } ${player.isEliminated ? 'opacity-40 grayscale' : ''} ${
+        isClickableForSpectate ? 'cursor-pointer hover:ring-2 hover:ring-indigo-400/80 active:scale-95' : ''
+      }`}
     >
       {/* Speech / Message Bubble - Displayed inwards towards the table (below opponent avatar) */}
       {chatMessage && (
@@ -86,6 +105,16 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
         {player.isEliminated && (
           <span className="text-[9px] font-bold text-red-400 uppercase tracking-wider">
             Out
+          </span>
+        )}
+        {isClickableForSpectate && (
+          <span
+            className={`text-[9px] font-bold flex items-center space-x-0.5 mt-0.5 ${
+              isBeingSpectated ? 'text-indigo-300' : 'text-slate-400'
+            }`}
+          >
+            <Eye className="w-2.5 h-2.5" />
+            <span>{isBeingSpectated ? 'Watching' : 'Watch'}</span>
           </span>
         )}
       </div>

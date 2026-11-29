@@ -1,13 +1,14 @@
 import React from 'react';
-import { Card as CardType, LastDiscard, TurnPhase } from 'shared';
+import { Card as CardType, LastAction, LastDiscard, TurnPhase } from 'shared';
 import { Card } from './Card';
-import { ArrowDownToLine, RotateCcw, Zap } from 'lucide-react';
+import { ArrowDownToLine, History, RotateCcw, Zap } from 'lucide-react';
 
 interface GameTableProps {
   stockCount: number;
   cutJoker?: CardType | null;
   discardTop: CardType | null;
   lastDiscard: LastDiscard | null;
+  lastAction?: LastAction | null;
   availablePickupCards: CardType[] | null;
   turnPhase: TurnPhase;
   isMyTurn: boolean;
@@ -26,6 +27,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   cutJoker,
   discardTop,
   lastDiscard,
+  lastAction,
   availablePickupCards,
   turnPhase,
   isMyTurn,
@@ -39,6 +41,95 @@ export const GameTable: React.FC<GameTableProps> = ({
   isActionDisabled = false,
 }) => {
   const isDrawPhase = isMyTurn && turnPhase === 'draw';
+
+  const formatSuit = (suit: CardType['suit']) => {
+    switch (suit) {
+      case 'H': return '♥';
+      case 'D': return '♦';
+      case 'C': return '♣';
+      case 'S': return '♠';
+      default: return '★';
+    }
+  };
+
+  const renderCardTag = (c: CardType, idx?: number) => {
+    const isRed = c.suit === 'H' || c.suit === 'D';
+    const isJoker = c.suit === 'JOKER' || c.rank === 'JOKER' || c.isJoker;
+    return (
+      <span
+        key={c.id || idx}
+        className={`inline-flex items-center font-mono font-bold px-1 py-0.2 rounded bg-slate-950/80 border border-slate-700/80 text-[10px] leading-tight ${
+          isJoker ? 'text-amber-300' : isRed ? 'text-rose-400' : 'text-slate-100'
+        }`}
+      >
+        {c.rank === 'JOKER' ? 'JK' : c.rank}
+        {formatSuit(c.suit)}
+      </span>
+    );
+  };
+
+  const renderLastActionText = () => {
+    if (!lastAction) return null;
+
+    const discardedTags = lastAction.discardedCards && lastAction.discardedCards.length > 0 && (
+      <span className="inline-flex items-center gap-0.5 mx-0.5">
+        {lastAction.discardedCards.map((c, i) => renderCardTag(c, i))}
+      </span>
+    );
+
+    switch (lastAction.type) {
+      case 'draw_stock':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong>{' '}
+            {discardedTags && <>threw {discardedTags} &amp; </>}
+            picked from <span className="text-emerald-300 font-bold">Stock Deck</span>
+          </>
+        );
+      case 'draw_discard':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong>{' '}
+            {discardedTags && <>threw {discardedTags} &amp; </>}
+            picked {lastAction.pickedCard ? renderCardTag(lastAction.pickedCard) : 'a card'} from{' '}
+            <span className="text-blue-300 font-bold">Discard Deck</span>
+          </>
+        );
+      case 'match_discard':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong> matched {discardedTags}{' '}
+            <span className="text-amber-300 font-bold">(No draw)</span>
+          </>
+        );
+      case 'discard':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong> discarded {discardedTags}{' '}
+            <span className="text-slate-400">(picking...)</span>
+          </>
+        );
+      case 'quick_match':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong> slapped {discardedTags}{' '}
+            <span className="text-amber-300 font-bold">(Quick Match)</span>
+          </>
+        );
+      case 'timeout':
+        return (
+          <>
+            <strong className="text-white">{lastAction.playerName}</strong> timed out:{' '}
+            {discardedTags && <>threw {discardedTags} &amp; </>}
+            auto-picked from <span className="text-emerald-300 font-bold">Stock</span>
+          </>
+        );
+      case 'round_start':
+        return <span className="text-slate-300">Round started — fresh cards dealt</span>;
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className="relative w-full max-w-2xl mx-auto my-0.5 sm:my-1.5 flex flex-col items-center select-none flex-shrink-0">
@@ -202,6 +293,15 @@ export const GameTable: React.FC<GameTableProps> = ({
           )}
         </div>
       </div>
+
+      {/* Previous Step / Last Move Indicator */}
+      {lastAction && (
+        <div className="mt-1.5 px-3 py-1 rounded-full bg-slate-900/85 border border-slate-700/70 shadow text-[11px] text-slate-300 flex items-center space-x-1.5 max-w-full overflow-hidden">
+          <History className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+          <span className="text-slate-400 font-semibold flex-shrink-0">Prev:</span>
+          <span className="truncate">{renderLastActionText()}</span>
+        </div>
+      )}
 
       {/* Quick Match / Slap Bonus Action Button */}
       {quickMatchEnabled && discardTop && (

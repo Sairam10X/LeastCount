@@ -5,6 +5,7 @@ import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
 import { GameTable } from './components/GameTable';
 import { PlayerHand } from './components/PlayerHand';
+import { EliminatedSpectateView } from './components/EliminatedSpectateView';
 import { ScoreboardModal } from './components/ScoreboardModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { ActivityLog } from './components/ActivityLog';
@@ -122,6 +123,7 @@ export function App() {
     drawCard,
     callShow,
     quickMatchDiscard,
+    spectatePlayer,
     chatBubbles,
     sendChat,
   } = useGameSocket(roomCode);
@@ -528,6 +530,11 @@ export function App() {
                       : null
                   }
                   chatMessage={chatBubbles[opp.id]?.message}
+                  canSpectate={gameState.isEliminated}
+                  isBeingSpectated={gameState.spectatingPlayerId === opp.id}
+                  onSpectate={() =>
+                    spectatePlayer(gameState.spectatingPlayerId === opp.id ? null : opp.id)
+                  }
                 />
               ))}
             </div>
@@ -539,6 +546,7 @@ export function App() {
                 cutJoker={gameState.cutJoker}
                 discardTop={gameState.discardTop}
                 lastDiscard={gameState.lastDiscard}
+                lastAction={gameState.lastAction}
                 availablePickupCards={gameState.availablePickupCards}
                 turnPhase={gameState.turnPhase}
                 isMyTurn={gameState.isMyTurn}
@@ -553,8 +561,23 @@ export function App() {
               />
             </div>
 
-            {/* Bottom: Player's Own Hand & Action Buttons - Always Visible, Zero Scroll */}
-            {!gameState.isSpectator && (
+            {/* Bottom: Eliminated Spectate Panel OR Player's Own Hand */}
+            {gameState.isEliminated ? (
+              <div className="w-full flex-shrink-0">
+                <EliminatedSpectateView
+                  myScore={myPlayer?.score ?? 0}
+                  settings={gameState.settings}
+                  activeOpponents={opponents.filter((o) => !o.isEliminated && !o.isSpectator)}
+                  spectatingPlayerId={gameState.spectatingPlayerId}
+                  spectatedHand={gameState.spectatedHand}
+                  spectatedHandTotal={gameState.spectatedHandTotal}
+                  cutJoker={gameState.cutJoker}
+                  chatMessage={chatBubbles[gameState.myId]?.message}
+                  onSendChat={sendChat}
+                  onSpectatePlayer={spectatePlayer}
+                />
+              </div>
+            ) : !gameState.isSpectator ? (
               <div className="w-full flex-shrink-0">
                 <PlayerHand
                   hand={gameState.myHand}
@@ -578,7 +601,7 @@ export function App() {
                   isActionDisabled={!isConnected}
                 />
               </div>
-            )}
+            ) : null}
           </div>
         )}
       </main>

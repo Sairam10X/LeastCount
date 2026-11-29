@@ -75,6 +75,7 @@ export interface PlayerPublic {
 
 export interface PlayerInternal extends PlayerPublic {
   sessionToken: string;
+  spectatingPlayerId?: string | null;
 }
 
 export interface CardScoringDetail {
@@ -120,6 +121,25 @@ export interface LastDiscard {
   cards: Card[];
 }
 
+export type LastActionType =
+  | 'discard'
+  | 'match_discard'
+  | 'draw_stock'
+  | 'draw_discard'
+  | 'quick_match'
+  | 'timeout'
+  | 'round_start';
+
+export interface LastAction {
+  playerId: string;
+  playerName: string;
+  type: LastActionType;
+  discardedCards?: Card[];
+  drawSource?: 'stock' | 'discard';
+  pickedCard?: Card; // Only set when drawSource === 'discard' (never leaks secret stock cards)
+  timestamp: number;
+}
+
 /** Complete state stored authoritatively inside the Durable Object */
 export interface AuthoritativeGameState {
   roomCode: string;
@@ -137,6 +157,7 @@ export interface AuthoritativeGameState {
   discardPile: Card[];
   cutJoker: Card | null; // Selected external wildcard cut card (revealed if externalJokers is enabled)
   lastDiscard: LastDiscard | null;
+  lastAction: LastAction | null;
   availablePickupCards: Card[] | null;
   roundResults: RoundResult | null;
   activityLog: ActivityLogEntry[];
@@ -155,8 +176,12 @@ export interface PersonalizedGameState {
   myId: string;
   isHost: boolean;
   isSpectator: boolean;
+  isEliminated: boolean;
   myHand: Card[];
   myHandTotal: number;
+  spectatingPlayerId: string | null;
+  spectatedHand: Card[] | null;
+  spectatedHandTotal: number | null;
   isMyTurn: boolean;
   currentTurnPlayerId: string | null;
   turnPhase: TurnPhase;
@@ -165,6 +190,7 @@ export interface PersonalizedGameState {
   cutJoker: Card | null;
   discardTop: Card | null;
   lastDiscard: LastDiscard | null;
+  lastAction: LastAction | null;
   availablePickupCards: Card[] | null;
   canShow: boolean;
   canDiscard: boolean;
@@ -188,6 +214,7 @@ export type ClientMessage =
   | { type: 'show'; seq: number }
   | { type: 'claim_host' }
   | { type: 'quick_match_discard'; cardIds: string[]; seq: number }
+  | { type: 'spectate_player'; targetPlayerId: string | null }
   | { type: 'chat'; message: string }
   | { type: 'ping' };
 

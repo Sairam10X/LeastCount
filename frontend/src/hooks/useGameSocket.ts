@@ -286,6 +286,13 @@ export function useGameSocket(roomCode: string | null) {
     [send]
   );
 
+  const spectatePlayer = useCallback(
+    (targetPlayerId: string | null) => {
+      send({ type: 'spectate_player', targetPlayerId });
+    },
+    [send]
+  );
+
   return {
     gameState,
     isConnected,
@@ -305,6 +312,7 @@ export function useGameSocket(roomCode: string | null) {
     drawCard,
     callShow,
     quickMatchDiscard,
+    spectatePlayer,
     sendChat,
     reconnect: connect,
   };
