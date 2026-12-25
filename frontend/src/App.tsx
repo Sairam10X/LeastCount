@@ -597,23 +597,6 @@ export function App() {
         ) : (
           /* GAMEPLAY TABLE VIEW (STRICTLY NO SCROLL, 100% VIEWPORT FIT) */
           <div className="flex-1 h-full max-h-full flex flex-col justify-between p-1 sm:p-2.5 overflow-hidden min-h-0">
-            {/* Mobile Portrait Landscape Suggestion Pill */}
-            {isMobilePortrait && !isLandscapeMode && (
-              <div className="w-full max-w-lg mx-auto mb-0.5 px-2.5 py-0.5 bg-gradient-to-r from-emerald-950/95 via-teal-950/90 to-slate-900/95 border border-emerald-500/50 rounded-lg shadow flex items-center justify-between text-[11px] text-emerald-200 flex-shrink-0 z-20">
-                <div className="flex items-center space-x-1.5 min-w-0">
-                  <span className="text-xs flex-shrink-0">📱</span>
-                  <span className="truncate">Switch to <strong>Landscape</strong> for wide view</span>
-                </div>
-                <button
-                  onClick={toggleLandscapeMode}
-                  className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-[10px] px-2 py-0.5 rounded border border-emerald-400 shadow cursor-pointer whitespace-nowrap ml-2 flex items-center space-x-1 flex-shrink-0"
-                >
-                  <RotateCw className="w-2.5 h-2.5" />
-                  <span>Switch</span>
-                </button>
-              </div>
-            )}
-
             {/* Top Opponents Row - Ultra Compact & Scrollable horizontally if many opponents */}
             <div className="w-full max-w-4xl mx-auto flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5 flex-shrink-0 overflow-x-auto no-scrollbar">
               {opponents.map((opp) => (
