@@ -215,6 +215,7 @@ export type ClientMessage =
   | { type: 'claim_host' }
   | { type: 'quick_match_discard'; cardIds: string[]; seq: number }
   | { type: 'spectate_player'; targetPlayerId: string | null }
+  | { type: 'leave_room' }
   | { type: 'chat'; message: string }
   | { type: 'ping' };
 

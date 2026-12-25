@@ -315,6 +315,22 @@ export function useGameSocket(roomCode: string | null) {
     [send]
   );
 
+  const leaveRoom = useCallback(() => {
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: 'leave_room' }));
+    }
+    if (roomCode) {
+      clearStoredSession(roomCode);
+    }
+    if (socketRef.current) {
+      socketRef.current.close();
+      socketRef.current = null;
+    }
+    setGameState(null);
+    setMyPlayerId(null);
+    setChatBubbles({});
+  }, [roomCode]);
+
   return {
     gameState,
     isConnected,
@@ -335,6 +351,7 @@ export function useGameSocket(roomCode: string | null) {
     callShow,
     quickMatchDiscard,
     spectatePlayer,
+    leaveRoom,
     sendChat,
     reconnect: connect,
   };

@@ -55,6 +55,8 @@ export class RoomDO extends DurableObject<Env> {
       if (this.state.lastAction === undefined) {
         this.state.lastAction = null;
       }
+      // Remove any stale disconnected spectators from older state
+      this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
       this.ensureHostAssigned();
     } else {
       this.state = {
@@ -167,15 +169,23 @@ export class RoomDO extends DurableObject<Env> {
       const attachment = this.getAttachment(ws);
       if (!attachment) return;
 
-      const player = this.state.players.find((p) => p.id === attachment.playerId);
-      if (player) {
-        player.connected = false;
-        this.addLog(`${player.name} disconnected.`, 'system');
+      const playerIdx = this.state.players.findIndex((p) => p.id === attachment.playerId);
+      if (playerIdx !== -1) {
+        const player = this.state.players[playerIdx];
+        if (player.isSpectator) {
+          // Spectators hold no seat or score — remove them completely on disconnect
+          this.state.players.splice(playerIdx, 1);
+          delete this.state.hands[player.id];
+          this.addLog(`${player.name} (spectator) left the room.`, 'system');
+        } else {
+          player.connected = false;
+          this.addLog(`${player.name} disconnected.`, 'system');
 
-        if (player.isHost) {
-          player.isHost = false;
+          if (player.isHost) {
+            player.isHost = false;
+          }
+          this.ensureHostAssigned();
         }
-        this.ensureHostAssigned();
 
         await this.saveState();
         this.broadcastSync();
@@ -285,6 +295,9 @@ export class RoomDO extends DurableObject<Env> {
       case 'spectate_player':
         await this.handleSpectatePlayer(ws, player, msg.targetPlayerId);
         break;
+      case 'leave_room':
+        await this.handleLeaveRoom(ws, player);
+        break;
       case 'chat':
         await this.handleChat(ws, player, msg.message);
         break;
@@ -343,6 +356,9 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
     }
+
+    // Prune any stale disconnected spectators before adding a new participant
+    this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
 
     // New player or spectator joining
     const isGameInProgress = this.state.status !== 'lobby';
@@ -1168,6 +1184,35 @@ export class RoomDO extends DurableObject<Env> {
     const personalized = getPersonalizedState(this.state, player.id);
     try {
       ws.send(JSON.stringify({ type: 'sync', state: personalized }));
+    } catch {}
+  }
+
+  private async handleLeaveRoom(ws: WebSocket, player: PlayerInternal): Promise<void> {
+    const idx = this.state.players.findIndex((p) => p.id === player.id);
+    if (idx !== -1) {
+      if (player.isSpectator || this.state.status === 'lobby') {
+        this.state.players.splice(idx, 1);
+        delete this.state.hands[player.id];
+        this.addLog(
+          `${player.name}${player.isSpectator ? ' (spectator)' : ''} left the room.`,
+          'system'
+        );
+      } else {
+        player.connected = false;
+        this.addLog(`${player.name} left the game.`, 'system');
+      }
+      if (player.isHost) {
+        player.isHost = false;
+      }
+      this.ensureHostAssigned();
+      await this.saveState();
+      this.broadcastSync();
+    }
+
+    // Clear attachment so webSocketClose doesn't double-log
+    this.setAttachment(ws, { playerId: '', sessionToken: '' });
+    try {
+      ws.close(1000, 'Left room');
     } catch {}
   }
 

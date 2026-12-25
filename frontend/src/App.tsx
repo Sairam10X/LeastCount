@@ -149,6 +149,7 @@ export function App() {
     callShow,
     quickMatchDiscard,
     spectatePlayer,
+    leaveRoom,
     chatBubbles,
     sendChat,
   } = useGameSocket(roomCode);
@@ -222,6 +223,7 @@ export function App() {
   };
 
   const handleLeaveRoom = () => {
+    leaveRoom();
     setRoomCode(null);
     setHasSubmittedJoin(false);
     setSelectedCardIds([]);
@@ -265,10 +267,19 @@ export function App() {
     setSelectedCardIds([]);
   };
 
-  // Find opponents (all players except me)
+  // Separate active/seated opponents from spectators so spectators never crowd players
   const opponents = useMemo(() => {
     if (!gameState) return [];
     return gameState.players.filter((p) => p.id !== gameState.myId);
+  }, [gameState]);
+
+  const opponentPlayers = useMemo(() => {
+    return opponents.filter((p) => !p.isSpectator);
+  }, [opponents]);
+
+  const roomSpectators = useMemo(() => {
+    if (!gameState) return [];
+    return gameState.players.filter((p) => p.isSpectator && p.connected);
   }, [gameState]);
 
   const myPlayer = useMemo(() => {
@@ -613,10 +624,10 @@ export function App() {
         ) : (
           /* GAMEPLAY TABLE VIEW (STRICTLY NO SCROLL, 100% VIEWPORT FIT) */
           <div className="flex-1 h-full max-h-full flex flex-col justify-between p-1 sm:p-2.5 overflow-hidden min-h-0">
-            {/* Top Opponents Row - Ultra Compact; bubbles rendered outside overflow-x-auto so they never clip */}
+            {/* Top Players Row (wraps cleanly, zero horizontal overflow) + Separate Spectators Strip */}
             <div className="relative z-40 w-full max-w-4xl mx-auto flex-shrink-0">
-              <div className="w-full flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5 overflow-x-auto no-scrollbar">
-                {opponents.map((opp) => (
+              <div className="w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-1 py-0.5">
+                {opponentPlayers.map((opp) => (
                   <OpponentView
                     key={opp.id}
                     player={opp}
@@ -639,7 +650,29 @@ export function App() {
                 ))}
               </div>
 
-              {/* Floating Opponent Chat Bubbles Overlay (unclipped, always above table) */}
+              {/* Separate Compact Spectators Indicator */}
+              {roomSpectators.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-1 px-2 text-[10px]">
+                  <span className="text-sky-300/80 font-semibold whitespace-nowrap">
+                    👁️ Watching:
+                  </span>
+                  {roomSpectators.map((spec) => (
+                    <span
+                      key={spec.id}
+                      className={`px-1.5 py-0.2 rounded-full border whitespace-nowrap ${
+                        spec.id === gameState.myId
+                          ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
+                          : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                      }`}
+                    >
+                      {spec.name}
+                      {spec.id === gameState.myId ? ' (You)' : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Floating Opponent & Spectator Chat Bubbles Overlay (unclipped, always above table) */}
               {opponents.some((opp) => Boolean(chatBubbles[opp.id]?.message)) && (
                 <div className="absolute top-full left-0 right-0 mt-1.5 z-[70] pointer-events-none flex flex-wrap items-start justify-center gap-2 px-2">
                   {opponents
@@ -651,6 +684,7 @@ export function App() {
                       >
                         <div className="text-[10px] font-black text-indigo-600 uppercase tracking-wide leading-none mb-0.5">
                           {opp.name}
+                          {opp.isSpectator ? ' · Spec' : ''}
                         </div>
                         <div>{chatBubbles[opp.id].message}</div>
                         <div className="absolute left-1/2 -top-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-b-[8px] border-b-white"></div>
@@ -690,7 +724,7 @@ export function App() {
                   isSpectator={gameState.isSpectator}
                   myScore={myPlayer?.score ?? 0}
                   settings={gameState.settings}
-                  activeOpponents={opponents.filter((o) => !o.isEliminated && !o.isSpectator)}
+                  activeOpponents={opponentPlayers.filter((o) => !o.isEliminated)}
                   spectatingPlayerId={gameState.spectatingPlayerId}
                   spectatedHand={gameState.spectatedHand}
                   spectatedHandTotal={gameState.spectatedHandTotal}
