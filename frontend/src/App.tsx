@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
+import { BrandLogo } from './components/BrandLogo';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
 import { GameTable } from './components/GameTable';
@@ -15,13 +16,13 @@ import {
 } from './utils/session';
 import {
   BookOpen,
-  HelpCircle,
+  ChevronDown,
   LogOut,
+  Menu,
   Moon,
   PlusCircle,
   RotateCw,
   ScrollText,
-  Smartphone,
   Sun,
   Volume2,
   VolumeX,
@@ -52,12 +53,35 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [showHowToPlay, setShowHowToPlay] = useState<boolean>(false);
   const [showActivityLog, setShowActivityLog] = useState<boolean>(false);
+  const [showNavMenu, setShowNavMenu] = useState<boolean>(false);
+  const navMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [isLandscapeMode, setIsLandscapeMode] = useState<boolean>(false);
   const [isMobilePortrait, setIsMobilePortrait] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.innerWidth < 768 && window.innerHeight > window.innerWidth;
   });
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (navMenuRef.current && !navMenuRef.current.contains(e.target as Node)) {
+        setShowNavMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowNavMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     const handleOrientation = () => {
@@ -244,7 +268,7 @@ export function App() {
 
   return (
     <div
-      className={`h-[100dvh] max-h-[100dvh] w-full flex flex-col overflow-hidden transition-colors duration-300 ${
+      className={`safe-area-root h-[100dvh] max-h-[100dvh] w-full max-w-full flex flex-col overflow-hidden transition-colors duration-300 ${
         isLandscapeMode && isMobilePortrait ? 'mobile-landscape-active' : ''
       } ${
         theme === 'dark' ? 'table-felt text-slate-100' : 'table-felt-light text-slate-900'
@@ -254,105 +278,181 @@ export function App() {
       {isLandscapeMode && isMobilePortrait && (
         <button
           onClick={toggleLandscapeMode}
-          className="fixed top-2 right-2 z-50 bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-400/50 rounded-full px-3 py-1 shadow-2xl text-xs font-bold flex items-center space-x-1 backdrop-blur"
+          className="fixed bottom-2 right-2 z-50 bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-400/50 rounded-full px-3 py-1 shadow-2xl text-xs font-bold flex items-center space-x-1 backdrop-blur"
           title="Exit Landscape mode"
         >
-          <RotateCw className="w-3.5 h-3.5 animate-spin" />
+          <RotateCw className="w-3.5 h-3.5" />
           <span>Exit Landscape</span>
         </button>
       )}
 
       {/* HEADER NAVBAR */}
-      <header className="w-full px-2.5 py-1 sm:px-6 sm:py-2 bg-slate-950/80 backdrop-blur border-b border-slate-800/80 flex items-center justify-between z-30 flex-shrink-0">
-        <div className="flex items-center space-x-1.5 sm:space-x-2">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-600 flex items-center justify-center font-black text-white shadow-md text-sm">
-            LC
-          </div>
-          <span className="font-black text-sm sm:text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent">
+      <header className="w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 z-40 flex-shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+          <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 drop-shadow-md" />
+          <span className="font-black text-sm sm:text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent whitespace-nowrap">
             Least Count
           </span>
           {roomCode && (
-            <span className="ml-1 sm:ml-2 font-mono font-bold text-[11px] sm:text-xs bg-slate-800 text-emerald-400 px-1.5 sm:px-2 py-0.5 rounded border border-slate-700">
+            <span className="font-mono font-bold text-[10px] sm:text-xs bg-slate-800 text-emerald-400 px-1.5 sm:px-2 py-0.5 rounded border border-slate-700 whitespace-nowrap flex-shrink-0">
               {roomCode}
             </span>
           )}
           {gameState && gameState.status === 'playing' && (
-            <div className="ml-1 sm:ml-2 flex items-center space-x-1 sm:space-x-1.5 text-xs">
-              <span className="hidden sm:inline bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700">
+            <div className="flex items-center gap-1 sm:gap-1.5 text-xs flex-shrink-0">
+              <span className="hidden md:inline bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 whitespace-nowrap">
                 R{gameState.roundNumber}
               </span>
-              <span className="bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/40 text-[11px] sm:text-xs">
-                Your Score: {myPlayer?.score ?? 0}
+              <span className="bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/40 text-[10px] sm:text-xs whitespace-nowrap">
+                Score: {myPlayer?.score ?? 0}
                 {!gameState.settings.singleRoundMode && (
-                  <span className="text-amber-400/80 font-normal ml-0.5">/ {gameState.settings.gameTargetScore}</span>
+                  <span className="text-amber-400/80 font-normal ml-0.5">/{gameState.settings.gameTargetScore}</span>
                 )}
               </span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center space-x-1.5 sm:space-x-2">
-          {/* Landscape Orientation Toggle (Desktop & Mobile) */}
+        {/* Options Dropdown Menu */}
+        <div className="relative flex-shrink-0" ref={navMenuRef}>
           <button
-            onClick={toggleLandscapeMode}
-            className={`p-1.5 rounded-lg border transition flex items-center space-x-1 text-xs font-semibold ${
-              isLandscapeMode
-                ? 'bg-emerald-600 text-white border-emerald-400 ring-2 ring-emerald-400/50 shadow-md'
-                : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+            type="button"
+            onClick={() => setShowNavMenu((prev) => !prev)}
+            className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+              showNavMenu
+                ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
             }`}
-            title={isLandscapeMode ? 'Exit Landscape Mode' : 'Landscape Mode (Rotate Table for Mobile)'}
+            aria-expanded={showNavMenu}
+            aria-haspopup="menu"
+            title="Game options & menu"
           >
-            <RotateCw className={`w-3.5 h-3.5 ${isLandscapeMode ? 'text-white' : 'text-emerald-400'}`} />
-            <span className="hidden md:inline">Landscape</span>
+            <Menu className="w-4 h-4" />
+            <span className="hidden xs:inline sm:inline">Menu</span>
+            {sound.muted && (
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" title="Sound muted" />
+            )}
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${showNavMenu ? 'rotate-180' : ''}`} />
           </button>
 
-          {/* Sound Toggle */}
-          <button
-            onClick={sound.toggleMute}
-            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
-            title={sound.muted ? 'Unmute Sound' : 'Mute Sound'}
-          >
-            {sound.muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
-          {/* Theme Toggle */}
-          <button
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
-            title="Toggle theme"
-          >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          {/* How to Play */}
-          <button
-            onClick={() => setShowHowToPlay(true)}
-            className="flex items-center space-x-1 p-1.5 sm:px-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition text-xs font-semibold"
-          >
-            <BookOpen className="w-4 h-4 text-indigo-400" />
-            <span className="hidden sm:inline">Rules</span>
-          </button>
-
-          {/* Activity Log */}
-          {roomCode && (
-            <button
-              onClick={() => setShowActivityLog(true)}
-              className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
-              title="Activity Log"
+          {showNavMenu && (
+            <div
+              role="menu"
+              className="absolute right-0 top-full mt-1.5 w-52 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
-              <ScrollText className="w-4 h-4 text-indigo-400" />
-            </button>
-          )}
+              {/* Landscape Toggle */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleLandscapeMode();
+                  setShowNavMenu(false);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+              >
+                <span className="flex items-center space-x-2.5">
+                  <RotateCw className={`w-4 h-4 ${isLandscapeMode ? 'text-emerald-400' : 'text-slate-400'}`} />
+                  <span>{isLandscapeMode ? 'Exit Landscape' : 'Landscape Mode'}</span>
+                </span>
+                {isLandscapeMode && (
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/20 px-1.5 py-0.5 rounded">
+                    ON
+                  </span>
+                )}
+              </button>
 
-          {/* Leave Room Button */}
-          {roomCode && (
-            <button
-              onClick={handleLeaveRoom}
-              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800 transition"
-              title="Leave Room"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+              {/* Sound Toggle */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  sound.toggleMute();
+                  setShowNavMenu(false);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+              >
+                <span className="flex items-center space-x-2.5">
+                  {sound.muted ? (
+                    <VolumeX className="w-4 h-4 text-rose-400" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-emerald-400" />
+                  )}
+                  <span>{sound.muted ? 'Unmute Sound' : 'Mute Sound'}</span>
+                </span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${sound.muted ? 'text-rose-300 bg-rose-500/20' : 'text-emerald-300 bg-emerald-500/20'}`}>
+                  {sound.muted ? 'OFF' : 'ON'}
+                </span>
+              </button>
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setTheme(theme === 'dark' ? 'light' : 'dark');
+                  setShowNavMenu(false);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+              >
+                <span className="flex items-center space-x-2.5">
+                  {theme === 'dark' ? (
+                    <Sun className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-indigo-400" />
+                  )}
+                  <span>{theme === 'dark' ? 'Light Table' : 'Dark Table'}</span>
+                </span>
+              </button>
+
+              {/* Rules */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setShowHowToPlay(true);
+                  setShowNavMenu(false);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 text-indigo-400" />
+                <span>Game Rules</span>
+              </button>
+
+              {/* Activity Log */}
+              {roomCode && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowActivityLog(true);
+                    setShowNavMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                >
+                  <ScrollText className="w-4 h-4 text-sky-400" />
+                  <span>Activity Log</span>
+                </button>
+              )}
+
+              {/* Leave Room */}
+              {roomCode && (
+                <>
+                  <div className="my-1 border-t border-slate-800" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowNavMenu(false);
+                      handleLeaveRoom();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-400 hover:bg-rose-950/60 flex items-center space-x-2.5 transition cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Leave Room</span>
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       </header>
@@ -370,11 +470,11 @@ export function App() {
       )}
 
       {/* TOAST NOTIFICATIONS */}
-      <div className="fixed top-14 right-4 z-50 flex flex-col space-y-2 pointer-events-none">
+      <div className="fixed top-14 left-3 right-3 sm:left-auto sm:right-4 z-50 flex flex-col items-end space-y-2 pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold max-w-sm border backdrop-blur animate-in slide-in-from-top-2 ${
+            className={`pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold max-w-full sm:max-w-sm border backdrop-blur animate-in slide-in-from-top-2 ${
               toast.variant === 'error'
                 ? 'bg-rose-950/90 border-rose-500 text-rose-200'
                 : toast.variant === 'success'
@@ -388,15 +488,13 @@ export function App() {
       </div>
 
       {/* MAIN VIEW CONTENT */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <main className="flex-1 flex flex-col min-h-0 w-full max-w-full overflow-hidden">
         {!roomCode ? (
           /* HOME SCREEN: Create / Join Game */
           <div className="flex-1 overflow-y-auto flex items-center justify-center p-4">
             <div className="w-full max-w-md bg-slate-900/90 border border-slate-700/80 rounded-2xl shadow-2xl p-6 sm:p-8 backdrop-blur-md">
               <div className="text-center mb-6">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white font-black text-2xl shadow-xl mb-3">
-                  LC
-                </div>
+                <BrandLogo className="w-16 h-16 mx-auto shadow-xl mb-3 rounded-2xl" />
                 <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                   Least Count
                 </h1>
@@ -501,16 +599,16 @@ export function App() {
           <div className="flex-1 h-full max-h-full flex flex-col justify-between p-1 sm:p-2.5 overflow-hidden min-h-0">
             {/* Mobile Portrait Landscape Suggestion Pill */}
             {isMobilePortrait && !isLandscapeMode && (
-              <div className="w-full max-w-lg mx-auto mb-1 px-3 py-1 bg-gradient-to-r from-emerald-950/95 via-teal-950/90 to-slate-900/95 border border-emerald-500/60 rounded-xl shadow-lg flex items-center justify-between text-xs text-emerald-200 flex-shrink-0 z-20">
-                <div className="flex items-center space-x-1.5 truncate">
-                  <span className="text-sm">📱</span>
-                  <span className="truncate">Tip: Switch to <strong>Landscape</strong> for wide table view</span>
+              <div className="w-full max-w-lg mx-auto mb-0.5 px-2.5 py-0.5 bg-gradient-to-r from-emerald-950/95 via-teal-950/90 to-slate-900/95 border border-emerald-500/50 rounded-lg shadow flex items-center justify-between text-[11px] text-emerald-200 flex-shrink-0 z-20">
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  <span className="text-xs flex-shrink-0">📱</span>
+                  <span className="truncate">Switch to <strong>Landscape</strong> for wide view</span>
                 </div>
                 <button
                   onClick={toggleLandscapeMode}
-                  className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-[10px] sm:text-xs px-2.5 py-0.5 rounded-lg border border-emerald-400 shadow cursor-pointer whitespace-nowrap ml-2 flex items-center space-x-1 flex-shrink-0"
+                  className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-[10px] px-2 py-0.5 rounded border border-emerald-400 shadow cursor-pointer whitespace-nowrap ml-2 flex items-center space-x-1 flex-shrink-0"
                 >
-                  <RotateCw className="w-3 h-3" />
+                  <RotateCw className="w-2.5 h-2.5" />
                   <span>Switch</span>
                 </button>
               </div>

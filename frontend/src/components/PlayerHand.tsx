@@ -107,42 +107,62 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
       )}
 
       {/* Hand Controls Bar */}
-      <div className="w-full max-w-xl px-2 sm:px-4 flex items-center justify-between gap-1.5 mb-1 flex-shrink-0">
-        {/* Badges: Self Score & Current Hand Total */}
-        <div className="flex items-center space-x-1.5">
-          {/* Cumulative Match Score */}
-          <div
-            className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-amber-500/50 bg-amber-500/15 text-amber-300 text-xs font-bold shadow"
-            title="Your cumulative match score (reaching target score eliminates you)"
-          >
-            <span>Pts:</span>
-            <span className="font-mono text-sm text-white">{myScore}</span>
-            <span className="text-[10px] text-amber-400/80 font-normal">
-              {settings.singleRoundMode ? '' : `/ ${settings.gameTargetScore}`}
-            </span>
+      <div className="lc-controls-bar w-full max-w-2xl px-2 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-1.5 flex-shrink-0">
+        {/* Badges: Self Score & Current Hand Total + Mobile Chat */}
+        <div className="lc-controls-badges w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {/* Cumulative Match Score */}
+            <div
+              className="flex items-center space-x-1 px-2 py-0.5 rounded-full border border-amber-500/50 bg-amber-500/15 text-amber-300 text-[11px] sm:text-xs font-bold shadow whitespace-nowrap flex-shrink-0"
+              title="Your cumulative match score (reaching target score eliminates you)"
+            >
+              <span>Pts:</span>
+              <span className="font-mono text-xs sm:text-sm text-white">{myScore}</span>
+              {!settings.singleRoundMode && (
+                <span className="text-[10px] text-amber-400/80 font-normal">
+                  /{settings.gameTargetScore}
+                </span>
+              )}
+            </div>
+
+            {/* Current Hand Total */}
+            <div
+              className={`flex items-center space-x-1 px-2 py-0.5 rounded-full border text-[11px] sm:text-xs font-bold shadow whitespace-nowrap flex-shrink-0 ${totalColor}`}
+              title="Sum of cards currently in your hand"
+            >
+              <span>Hand:</span>
+              <span className="font-mono text-xs sm:text-sm">{handTotal}</span>
+              <span className="text-[10px] opacity-75 font-normal">
+                ({hasShowLimit ? `≤${settings.showLimit}` : 'No Limit'})
+              </span>
+            </div>
+
+            {selectionValidation.valid && selectedCardIds.length > 1 && (
+              <span className="hidden md:inline text-[11px] bg-slate-800 text-emerald-400 font-semibold px-2 py-0.5 rounded border border-slate-700 whitespace-nowrap">
+                Set {selectionValidation.count}×{selectionValidation.rank}
+              </span>
+            )}
           </div>
 
-          {/* Current Hand Total */}
-          <div
-            className={`flex items-center space-x-1 px-2.5 py-0.5 rounded-full border text-xs font-bold shadow ${totalColor}`}
-            title="Sum of cards currently in your hand"
-          >
-            <span>Hand:</span>
-            <span className="font-mono text-sm">{handTotal}</span>
-            <span className="text-[10px] opacity-75 font-normal">
-              ({hasShowLimit ? `≤${settings.showLimit}` : 'No Limit'})
-            </span>
-          </div>
-
-          {selectionValidation.valid && selectedCardIds.length > 1 && (
-            <span className="hidden sm:inline text-[11px] bg-slate-800 text-emerald-400 font-semibold px-2 py-0.5 rounded border border-slate-700">
-              Set {selectionValidation.count}×{selectionValidation.rank}
-            </span>
+          {/* Mobile Quick Chat Toggle */}
+          {onSendChat && (
+            <button
+              type="button"
+              onClick={() => setShowChatInput(!showChatInput)}
+              className={`sm:hidden lc-chat-mobile p-1.5 rounded-lg border transition flex-shrink-0 ${
+                showChatInput
+                  ? 'bg-indigo-600 text-white border-indigo-400'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+              }`}
+              title="Send chat or reaction"
+            >
+              <MessageSquare className="w-4 h-4" />
+            </button>
           )}
         </div>
 
-        {/* Action Buttons: Discard & Show */}
-        <div className="flex items-center space-x-2">
+        {/* Action Buttons: Discard, Show & Desktop Chat */}
+        <div className="lc-controls-actions w-full sm:w-auto flex items-center justify-center sm:justify-end gap-2">
           {/* Discard Button */}
           <button
             onClick={onDiscard}
@@ -152,7 +172,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
               isActionDisabled ||
               selectedCardIds.length === 0
             }
-            className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-lg font-bold text-xs sm:text-sm shadow-md transition active:scale-95 ${
+            className={`flex-1 sm:flex-none flex items-center justify-center space-x-1.5 px-3 sm:px-4 py-1.5 rounded-lg font-bold text-xs sm:text-sm shadow-md transition active:scale-95 whitespace-nowrap ${
               canDiscard && selectionValidation.valid && selectedCardIds.length > 0
                 ? isMatchWithTop
                   ? 'bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 ring-2 ring-amber-300 shadow-amber-500/30 font-black animate-pulse'
@@ -169,12 +189,12 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
                 : 'Discard selected card(s) and then pick 1 card.'
             }
           >
-            {isMatchWithTop ? <Zap className="w-4 h-4 fill-current" /> : <Check className="w-4 h-4" />}
+            {isMatchWithTop ? <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" /> : <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
             <span>
               {selectedCardIds.length === 0
                 ? 'Discard'
                 : isMatchWithTop
-                ? `Match & Discard (No Pick!)`
+                ? 'Match (No Pick!)'
                 : `Discard (${selectedCardIds.length})`}
             </span>
           </button>
@@ -183,7 +203,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
           <button
             onClick={onShow}
             disabled={!canShow || isActionDisabled}
-            className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-lg font-black text-xs sm:text-sm shadow-lg transition active:scale-95 ${
+            className={`flex-1 sm:flex-none flex items-center justify-center space-x-1.5 px-3 sm:px-4 py-1.5 rounded-lg font-black text-xs sm:text-sm shadow-lg transition active:scale-95 whitespace-nowrap ${
               canShow
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 ring-2 ring-amber-300 shadow-amber-500/40 animate-bounce'
                 : 'bg-slate-800/80 text-slate-500 cursor-not-allowed border border-slate-700/60'
@@ -198,16 +218,16 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
                 : 'Declare Show to end the round!'
             }
           >
-            <Trophy className="w-4 h-4" />
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>SHOW!</span>
           </button>
 
-          {/* Quick Chat Toggle */}
+          {/* Desktop/Landscape Quick Chat Toggle */}
           {onSendChat && (
             <button
               type="button"
               onClick={() => setShowChatInput(!showChatInput)}
-              className={`p-1.5 rounded-lg border transition ${
+              className={`hidden sm:flex lc-chat-desktop p-1.5 rounded-lg border transition flex-shrink-0 ${
                 showChatInput
                   ? 'bg-indigo-600 text-white border-indigo-400'
                   : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
@@ -295,8 +315,8 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
       )}
 
       {/* Interactive Fanned Hand - Fully visible without scrolling */}
-      <div className="relative w-full max-w-xl px-1 flex items-center justify-center pt-0.5 pb-0 overflow-visible flex-shrink-0">
-        <div className="flex items-center -space-x-4 sm:-space-x-5 hover:space-x-1 transition-all duration-200">
+      <div className="relative w-full max-w-xl px-2 flex items-center justify-center pt-0.5 pb-1 overflow-visible flex-shrink-0">
+        <div className="flex items-center -space-x-3 sm:-space-x-4 md:-space-x-5 hover:space-x-1 transition-all duration-200">
           {hand.map((card, idx) => {
             const isSelected = selectedCardIds.includes(card.id);
             const isWild = Boolean(

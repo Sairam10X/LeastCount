@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   body {
     user-select: none;
     -webkit-user-select: none;
@@ -61,5 +69,62 @@
   transform-origin: top left;
   overflow: hidden !important;
   z-index: 999;
+}
+
+.safe-area-root {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Compact sizing for short/landscape mobile screens */
+@media (max-height: 520px) {
+  .lc-card-md {
+    width: 3.1rem !important;
+    height: 4.4rem !important;
+    font-size: 0.7rem !important;
+    padding: 0.25rem !important;
+  }
+  .lc-card-sm {
+    width: 2.5rem !important;
+    height: 3.6rem !important;
+    font-size: 0.65rem !important;
+    padding: 0.2rem !important;
+  }
+  .lc-felt-box {
+    padding: 0.35rem 0.75rem !important;
+  }
+}
+
+.mobile-landscape-active .lc-card-md {
+  width: 3.1rem !important;
+  height: 4.4rem !important;
+  font-size: 0.7rem !important;
+  padding: 0.25rem !important;
+}
+.mobile-landscape-active .lc-card-sm {
+  width: 2.5rem !important;
+  height: 3.6rem !important;
+  font-size: 0.65rem !important;
+  padding: 0.2rem !important;
+}
+.mobile-landscape-active .lc-felt-box {
+  padding: 0.35rem 0.75rem !important;
+}
+.mobile-landscape-active .lc-controls-bar {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+.mobile-landscape-active .lc-controls-badges,
+.mobile-landscape-active .lc-controls-actions {
+  width: auto !important;
+}
+.mobile-landscape-active .lc-chat-mobile {
+  display: none !important;
+}
+.mobile-landscape-active .lc-chat-desktop {
+  display: flex !important;
 }
 

@@ -81,7 +81,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   const canStart = activePlayers.length >= 2;
 
   return (
-    <div className="w-full max-w-4xl mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade-in">
+    <div className="w-full max-w-4xl mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 animate-fade-in overflow-x-hidden">
       {/* LEFT COLUMN: Room Code, Players List & Controls */}
       <div className="lg:col-span-6 flex flex-col space-y-4">
         {/* Room Code Card */}
@@ -384,7 +384,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                   faceCardValue: e.target.value as 'ten' | 'actual',
                 })
               }
-              className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none"
+              className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none max-w-[165px] sm:max-w-none"
             >
               <option value="ten" className="bg-slate-900 text-white py-1.5">Standard (all 10 pts)</option>
               <option value="actual" className="bg-slate-900 text-white py-1.5">Actual (J=11, Q=12, K=13)</option>
@@ -485,7 +485,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     });
                   }
                 }}
-                className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none"
+                className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none max-w-[165px] sm:max-w-none"
               >
                 <option value="50" className="bg-slate-900 text-white py-1.5">Target 50 Pts</option>
                 <option value="100" className="bg-slate-900 text-white py-1.5">Target 100 Pts (Default)</option>

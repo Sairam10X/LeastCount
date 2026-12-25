@@ -173,8 +173,8 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
 
       {/* Spectated Hand Display (or Prompt) */}
       {spectatedPlayer && spectatedHand ? (
-        <div className="relative w-full max-w-xl px-1 flex items-center justify-center pt-0.5 pb-0 overflow-visible flex-shrink-0">
-          <div className="flex items-center -space-x-4 sm:-space-x-5 hover:space-x-1 transition-all duration-200">
+        <div className="relative w-full max-w-xl px-2 flex items-center justify-center pt-0.5 pb-1 overflow-visible flex-shrink-0">
+          <div className="flex items-center -space-x-3 sm:-space-x-4 md:-space-x-5 hover:space-x-1 transition-all duration-200">
             {spectatedHand.map((card, idx) => {
               const isWild = Boolean(
                 (cutJoker && card.rank === cutJoker.rank) ||

@@ -132,26 +132,26 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   return (
-    <div className="relative w-full max-w-2xl mx-auto my-0.5 sm:my-1.5 flex flex-col items-center select-none flex-shrink-0">
+    <div className="relative w-full max-w-2xl mx-auto px-2 my-0.5 sm:my-1 flex flex-col items-center select-none flex-shrink-0">
       {/* Turn & Phase Status Banner */}
-      <div className="mb-1.5 px-3 py-1 rounded-full bg-slate-900/90 backdrop-blur border border-slate-700/80 shadow-md flex items-center space-x-2 text-xs">
+      <div className="mb-1 sm:mb-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-slate-900/90 backdrop-blur border border-slate-700/80 shadow-md flex items-center space-x-1.5 sm:space-x-2 text-[11px] sm:text-xs max-w-full overflow-hidden">
         {isMyTurn ? (
-          <span className="flex items-center space-x-1.5 text-emerald-400 font-bold">
-            <span className="relative flex h-2 w-2">
+          <span className="flex items-center space-x-1.5 text-emerald-400 font-bold min-w-0">
+            <span className="relative flex h-2 w-2 flex-shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span>YOUR TURN:</span>
-            <span className="text-white font-normal truncate max-w-[200px] sm:max-w-none">
+            <span className="flex-shrink-0 whitespace-nowrap">YOUR TURN:</span>
+            <span className="text-white font-normal truncate">
               {turnPhase === 'action'
-                ? 'Select card(s) to Discard or call Show'
-                : 'Level did not match. Pick 1 card to complete turn:'}
+                ? 'Select card(s) or Show'
+                : 'Level mismatch — Pick 1 card'}
             </span>
           </span>
         ) : (
-          <span className="flex items-center space-x-1.5 text-slate-300">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-            <span>
+          <span className="flex items-center space-x-1.5 text-slate-300 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
+            <span className="truncate">
               <strong className="text-amber-400">{currentTurnPlayerName}</strong>'s turn
               ({turnPhase === 'action' ? 'discarding' : 'picking'})
             </span>
@@ -159,7 +159,7 @@ export const GameTable: React.FC<GameTableProps> = ({
         )}
 
         {turnTimeRemaining !== null && (
-          <span className="text-xs font-mono font-bold text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded border border-amber-500/50">
+          <span className="text-[11px] sm:text-xs font-mono font-bold text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded border border-amber-500/50 flex-shrink-0">
             {turnTimeRemaining}s
           </span>
         )}
@@ -167,13 +167,13 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* Draw Instruction Highlight Banner */}
       {isDrawPhase && (
-        <div className="w-full mb-1.5 p-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs text-center font-bold animate-pulse">
+        <div className="w-full max-w-lg mb-1 sm:mb-1.5 px-2 py-1 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[11px] sm:text-xs text-center font-bold animate-pulse">
           👉 Level didn't match. Pick 1 card from Stock or Discard deck:
         </div>
       )}
 
       {/* Table Felt Card Center (Stock, Cut Joker & Discard) */}
-      <div className="w-full max-w-lg bg-emerald-950/40 border border-emerald-800/40 rounded-2xl p-2.5 sm:p-4 shadow-inner flex flex-row items-center justify-center gap-4 sm:gap-10 backdrop-blur-sm">
+      <div className="lc-felt-box w-full max-w-lg bg-emerald-950/40 border border-emerald-800/40 rounded-2xl p-2 sm:p-3.5 shadow-inner flex flex-row items-center justify-center gap-4 sm:gap-10 backdrop-blur-sm">
         {/* 1. PICKING DECK (STOCK PILE) */}
         <div className="flex flex-col items-center">
           <div className="relative group">
