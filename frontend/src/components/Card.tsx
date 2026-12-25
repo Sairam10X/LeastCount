@@ -94,7 +94,7 @@ export const Card: React.FC<CardProps> = ({
       } ${className}`}
     >
       {/* Top Left Rank & Suit */}
-      <div className={`flex flex-col items-center leading-none ${suitColor}`}>
+      <div className={`self-start flex flex-col items-center leading-none ${suitColor}`}>
         <span className="font-extrabold tracking-tight">
           {isJoker ? 'JK' : card.rank}
         </span>
@@ -106,13 +106,13 @@ export const Card: React.FC<CardProps> = ({
         {isJoker ? (
           <div className="flex flex-col items-center">
             <svg
-              className="w-6 h-6 sm:w-8 sm:h-8 text-amber-500 animate-pulse"
+              className="w-5 h-5 sm:w-7 sm:h-7 text-amber-500"
               viewBox="0 0 24 24"
               fill="currentColor"
             >
               <path d="M12 2l2.4 7.4h7.6l-6.2 4.5 2.4 7.4-6.2-4.5-6.2 4.5 2.4-7.4-6.2-4.5h7.6z" />
             </svg>
-            <span className="text-[9px] font-black uppercase text-amber-600 tracking-wider">
+            <span className="text-[7px] sm:text-[8px] font-black uppercase text-amber-600 tracking-wide leading-tight">
               Joker
             </span>
           </div>
@@ -138,7 +138,7 @@ export const Card: React.FC<CardProps> = ({
 
       {/* External Cut Joker Badge */}
       {isWildcardJoker && !isJoker && (
-        <div className="absolute top-1 right-1 bg-amber-500 text-slate-950 text-[8px] sm:text-[9px] font-black px-1 py-0.2 rounded shadow uppercase tracking-tight leading-none flex items-center space-x-0.5">
+        <div className="absolute top-0.5 right-0.5 bg-amber-400 text-slate-950 text-[7px] sm:text-[8px] font-black px-1 py-[1px] rounded shadow-sm leading-none flex items-center gap-[1px]">
           <span>★</span>
           <span>0</span>
         </div>

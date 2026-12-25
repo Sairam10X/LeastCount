@@ -52,8 +52,8 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 my-8 flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-3 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in">
+      <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 my-4 flex flex-col max-h-[92%]">
         {/* Header Title */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center space-x-2">
@@ -215,7 +215,7 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
                           className={isWild ? 'ring-2 ring-amber-400 shadow-md shadow-amber-500/40' : ''}
                         />
                         {isWild && (
-                          <span className="mt-1 text-[9px] font-black text-amber-300 bg-amber-950/90 border border-amber-500/70 px-1.5 py-0.2 rounded shadow tracking-tight">
+                          <span className="mt-1 text-[8px] font-black text-amber-300 bg-amber-950/90 border border-amber-500/70 px-1 py-0.5 rounded shadow leading-none whitespace-nowrap">
                             ★ JOKER
                           </span>
                         )}
@@ -250,16 +250,18 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
               <>
                 {isGameOver ? (
                   <button
+                    type="button"
                     onClick={onRestartGame}
-                    className="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-lg shadow-lg transition active:scale-95"
+                    className="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-lg shadow-lg transition active:scale-95 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>Back to Lobby</span>
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={onNextRound}
-                    className="flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm px-5 py-2 rounded-lg shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400 transition active:scale-95 animate-pulse"
+                    className="flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm px-5 py-2 rounded-lg shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400 transition active:scale-95 cursor-pointer"
                   >
                     <span>Next Round</span>
                     <ChevronRight className="w-4 h-4" />

@@ -173,7 +173,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       )}
 
       {/* Table Felt Card Center (Stock, Cut Joker & Discard) */}
-      <div className="lc-felt-box w-full max-w-lg bg-emerald-950/40 border border-emerald-800/40 rounded-2xl p-2 sm:p-3.5 shadow-inner flex flex-row items-center justify-center gap-4 sm:gap-10 backdrop-blur-sm">
+      <div className="lc-felt-box w-full max-w-lg bg-emerald-950/40 border border-emerald-800/40 rounded-2xl p-2 sm:p-3.5 shadow-inner flex flex-row items-start justify-center gap-5 sm:gap-10 backdrop-blur-sm">
         {/* 1. PICKING DECK (STOCK PILE) */}
         <div className="flex flex-col items-center">
           <div className="relative group">
@@ -206,7 +206,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               </div>
             )}
           </div>
-          <span className="mt-1 text-[11px] font-semibold text-slate-200">
+          <span className="mt-1 text-[10px] sm:text-[11px] font-semibold text-slate-200 whitespace-nowrap leading-tight">
             Stock ({stockCount})
           </span>
 
@@ -225,14 +225,11 @@ export const GameTable: React.FC<GameTableProps> = ({
         {/* 2. EXTERNAL CUT JOKER (If active) */}
         {cutJoker && (
           <div className="flex flex-col items-center animate-in zoom-in-95 duration-300">
-            <div className="relative group ring-2 ring-amber-400/80 rounded-lg shadow-lg shadow-amber-500/20">
+            <div className="relative group ring-2 ring-amber-400/80 rounded-md shadow-lg shadow-amber-500/20">
               <Card card={cutJoker} size="sm" isWildcardJoker />
             </div>
-            <span className="mt-1 text-[11px] font-black text-amber-300 tracking-tight flex items-center gap-0.5">
-              <span>★ All {cutJoker.rank}'s = 0</span>
-            </span>
-            <span className="text-[9px] text-amber-400/80 uppercase font-bold tracking-wider">
-              Cut Joker
+            <span className="mt-1 text-[10px] sm:text-[11px] font-bold text-amber-300 whitespace-nowrap leading-tight">
+              ★ Joker: {cutJoker.rank} = 0
             </span>
           </div>
         )}
@@ -259,7 +256,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             )}
           </div>
 
-          <span className="mt-1 text-[11px] font-semibold text-slate-200">
+          <span className="mt-1 text-[10px] sm:text-[11px] font-semibold text-slate-200 whitespace-nowrap leading-tight">
             Discard {lastDiscard && `(Top: ${discardTop ? discardTop.rank : 'Empty'})`}
           </span>
 
