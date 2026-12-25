@@ -47,7 +47,7 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
     >
       {/* Speech / Message Bubble - Displayed inwards towards the table (below opponent avatar) */}
       {chatMessage && (
-        <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-50 max-w-[200px] bg-white text-slate-950 font-bold text-xs px-3 py-1 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
+        <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-[70] max-w-[200px] bg-white text-slate-950 font-bold text-xs px-3 py-1 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
           <div>{chatMessage}</div>
           {/* Bubble Pointer Tail pointing UP towards opponent */}
           <div className="absolute left-1/2 -top-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-b-[8px] border-b-white"></div>

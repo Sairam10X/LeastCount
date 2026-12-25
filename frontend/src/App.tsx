@@ -276,7 +276,7 @@ export function App() {
       }`}
     >
       {/* HEADER NAVBAR */}
-      <header className="w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 z-40 flex-shrink-0">
+      <header className="relative z-50 w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 flex-shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 drop-shadow-md" />
           <span className="font-black text-sm sm:text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent whitespace-nowrap">
@@ -599,31 +599,52 @@ export function App() {
         ) : (
           /* GAMEPLAY TABLE VIEW (STRICTLY NO SCROLL, 100% VIEWPORT FIT) */
           <div className="flex-1 h-full max-h-full flex flex-col justify-between p-1 sm:p-2.5 overflow-hidden min-h-0">
-            {/* Top Opponents Row - Ultra Compact & Scrollable horizontally if many opponents */}
-            <div className="w-full max-w-4xl mx-auto flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5 flex-shrink-0 overflow-x-auto no-scrollbar">
-              {opponents.map((opp) => (
-                <OpponentView
-                  key={opp.id}
-                  player={opp}
-                  isCurrentTurn={opp.id === gameState.currentTurnPlayerId}
-                  isDealer={false}
-                  turnTimeRemaining={
-                    opp.id === gameState.currentTurnPlayerId
-                      ? gameState.turnTimeRemaining
-                      : null
-                  }
-                  chatMessage={chatBubbles[opp.id]?.message}
-                  canSpectate={gameState.isEliminated}
-                  isBeingSpectated={gameState.spectatingPlayerId === opp.id}
-                  onSpectate={() =>
-                    spectatePlayer(gameState.spectatingPlayerId === opp.id ? null : opp.id)
-                  }
-                />
-              ))}
+            {/* Top Opponents Row - Ultra Compact; bubbles rendered outside overflow-x-auto so they never clip */}
+            <div className="relative z-40 w-full max-w-4xl mx-auto flex-shrink-0">
+              <div className="w-full flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5 overflow-x-auto no-scrollbar">
+                {opponents.map((opp) => (
+                  <OpponentView
+                    key={opp.id}
+                    player={opp}
+                    isCurrentTurn={opp.id === gameState.currentTurnPlayerId}
+                    isDealer={false}
+                    turnTimeRemaining={
+                      opp.id === gameState.currentTurnPlayerId
+                        ? gameState.turnTimeRemaining
+                        : null
+                    }
+                    canSpectate={gameState.isEliminated}
+                    isBeingSpectated={gameState.spectatingPlayerId === opp.id}
+                    onSpectate={() =>
+                      spectatePlayer(gameState.spectatingPlayerId === opp.id ? null : opp.id)
+                    }
+                  />
+                ))}
+              </div>
+
+              {/* Floating Opponent Chat Bubbles Overlay (unclipped, always above table) */}
+              {opponents.some((opp) => Boolean(chatBubbles[opp.id]?.message)) && (
+                <div className="absolute top-full left-0 right-0 mt-1.5 z-[70] pointer-events-none flex flex-wrap items-start justify-center gap-2 px-2">
+                  {opponents
+                    .filter((opp) => Boolean(chatBubbles[opp.id]?.message))
+                    .map((opp) => (
+                      <div
+                        key={opp.id}
+                        className="relative max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3 py-1.5 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 whitespace-normal text-center leading-tight"
+                      >
+                        <div className="text-[10px] font-black text-indigo-600 uppercase tracking-wide leading-none mb-0.5">
+                          {opp.name}
+                        </div>
+                        <div>{chatBubbles[opp.id].message}</div>
+                        <div className="absolute left-1/2 -top-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-b-[8px] border-b-white"></div>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
 
             {/* Central Poker Table Area (Stock, Cut Joker & Discard) */}
-            <div className="flex-1 flex items-center justify-center min-h-0 my-auto">
+            <div className="relative z-10 flex-1 flex items-center justify-center min-h-0 my-auto">
               <GameTable
                 stockCount={gameState.stockCount}
                 cutJoker={gameState.cutJoker}
@@ -646,7 +667,7 @@ export function App() {
 
             {/* Bottom: Eliminated Spectate Panel OR Player's Own Hand */}
             {gameState.isEliminated ? (
-              <div className="w-full flex-shrink-0">
+              <div className="relative z-40 w-full flex-shrink-0">
                 <EliminatedSpectateView
                   myScore={myPlayer?.score ?? 0}
                   settings={gameState.settings}
@@ -661,7 +682,7 @@ export function App() {
                 />
               </div>
             ) : !gameState.isSpectator ? (
-              <div className="w-full flex-shrink-0">
+              <div className="relative z-40 w-full flex-shrink-0">
                 <PlayerHand
                   hand={gameState.myHand}
                   settings={gameState.settings}

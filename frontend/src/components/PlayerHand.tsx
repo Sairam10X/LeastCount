@@ -100,7 +100,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
     <div className="w-full flex flex-col items-center pb-1 pt-0 select-none relative flex-shrink-0">
       {/* Real-time Message Bubble for Self - Displayed inwards towards the table (above player hand) */}
       {chatMessage && (
-        <div className="absolute -top-11 z-50 max-w-[220px] bg-white text-slate-950 font-bold text-xs px-3.5 py-1 rounded-2xl shadow-2xl border-2 border-emerald-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
+        <div className="absolute -top-11 left-1/2 -translate-x-1/2 z-[70] max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3.5 py-1 rounded-2xl shadow-2xl border-2 border-emerald-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
           <div>{chatMessage}</div>
           <div className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-t-[8px] border-t-white"></div>
         </div>
@@ -242,7 +242,7 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
 
       {/* Quick Chat & Message Input Tray */}
       {showChatInput && onSendChat && (
-        <div className="w-full max-w-xl px-4 mb-2 animate-in slide-in-from-bottom-2 fade-in duration-150">
+        <div className="relative z-50 w-full max-w-xl px-4 mb-2 animate-in slide-in-from-bottom-2 fade-in duration-150">
           <div className="bg-slate-900/95 border border-indigo-500/60 rounded-xl p-2.5 shadow-2xl backdrop-blur flex flex-col space-y-2">
             {/* Quick reaction chips */}
             <div className="flex flex-wrap gap-1.5">
