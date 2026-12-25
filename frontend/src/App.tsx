@@ -170,12 +170,26 @@ export function App() {
     }
   }, [isConnected, roomCode, playerName, hasSubmittedJoin, join, joinAsSpectator]);
 
-  // Audio cues on state events
+  // Audio & haptic vibration cues when player's turn arrives
+  const wasMyTurnRef = useRef<boolean>(false);
   useEffect(() => {
-    if (gameState?.isMyTurn && gameState.status === 'playing' && gameState.turnPhase === 'action') {
+    const isMyTurnAction = Boolean(
+      gameState?.isMyTurn &&
+        gameState.status === 'playing' &&
+        gameState.turnPhase === 'action'
+    );
+    if (isMyTurnAction && !wasMyTurnRef.current) {
       sound.playTurnAlert();
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([120, 60, 120]);
+        }
+      } catch {
+        // Vibration API not supported or blocked by browser
+      }
     }
-  }, [gameState?.isMyTurn, gameState?.status, gameState?.turnPhase]);
+    wasMyTurnRef.current = isMyTurnAction;
+  }, [gameState?.isMyTurn, gameState?.status, gameState?.turnPhase, gameState?.roundNumber]);
 
   // Clear selected cards if round ends or discard is made
   useEffect(() => {
