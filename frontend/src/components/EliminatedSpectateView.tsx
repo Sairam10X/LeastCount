@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Card as CardType, GameSettings, PlayerPublic } from 'shared';
 import { Card } from './Card';
-import { Eye, Lock, MessageSquare, Send, Skull } from 'lucide-react';
+import { Eye, EyeOff, Lock, MessageSquare, Send, Skull } from 'lucide-react';
 
 interface EliminatedSpectateViewProps {
   isEliminated: boolean;
@@ -39,6 +39,7 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
 
   const spectatedPlayer = activeOpponents.find((p) => p.id === spectatingPlayerId) || null;
   const isLocked = Boolean(spectatingPlayerId && spectatedPlayer);
+  const allPrivate = activeOpponents.length > 0 && activeOpponents.every((o) => o.allowSpectate === false);
 
   return (
     <div className="w-full flex flex-col items-center pb-1 pt-0 select-none relative flex-shrink-0">
@@ -80,18 +81,32 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         {/* Player Selection Pills + Chat */}
         <div className="flex items-center flex-wrap gap-1 relative">
           {!isLocked &&
-            activeOpponents.map((opp) => (
-              <button
-                key={opp.id}
-                type="button"
-                onClick={() => onSpectatePlayer(opp.id)}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border bg-slate-800/90 hover:bg-indigo-600 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400"
-                title={`Watch ${opp.name}'s hand for this round (1 player per round)`}
-              >
-                <Eye className="w-3 h-3" />
-                <span className="truncate max-w-[75px]">{opp.name}</span>
-              </button>
-            ))}
+            activeOpponents.map((opp) => {
+              const isPrivate = opp.allowSpectate === false;
+              return (
+                <button
+                  key={opp.id}
+                  type="button"
+                  disabled={isPrivate}
+                  onClick={() => {
+                    if (!isPrivate) onSpectatePlayer(opp.id);
+                  }}
+                  className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition border ${
+                    isPrivate
+                      ? 'bg-slate-900/60 text-slate-500 border-slate-800 cursor-not-allowed'
+                      : 'bg-slate-800/90 hover:bg-indigo-600 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400 cursor-pointer'
+                  }`}
+                  title={
+                    isPrivate
+                      ? `${opp.name} has disabled spectating`
+                      : `Watch ${opp.name}'s hand for this round (1 player per round)`
+                  }
+                >
+                  {isPrivate ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  <span className="truncate max-w-[75px]">{opp.name}</span>
+                </button>
+              );
+            })}
 
           {isLocked && (
             <span
@@ -209,7 +224,11 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         </div>
       ) : (
         <div className="w-full max-w-md mx-auto py-3 px-4 rounded-xl bg-slate-900/60 border border-slate-700/60 text-center text-xs text-slate-300">
-          👁️ Pick <strong>1 active player</strong> above (or tap their avatar) to view their cards for this round. Locked until the next round!
+          {allPrivate ? (
+            <>🔒 All active players have disabled spectating for their hands.</>
+          ) : (
+            <>👁️ Pick <strong>1 active player</strong> above (or tap their avatar) to view their cards for this round. Locked until the next round!</>
+          )}
         </div>
       )}
     </div>

@@ -71,6 +71,7 @@ export interface PlayerPublic {
   score: number;
   roundScores: number[];
   isEliminated: boolean;
+  allowSpectate?: boolean; // true by default; player can disable to block spectators from seeing their cards
 }
 
 export interface PlayerInternal extends PlayerPublic {
@@ -177,6 +178,7 @@ export interface PersonalizedGameState {
   isHost: boolean;
   isSpectator: boolean;
   isEliminated: boolean;
+  allowSpectate: boolean;
   myHand: Card[];
   myHandTotal: number;
   spectatingPlayerId: string | null;
@@ -215,6 +217,7 @@ export type ClientMessage =
   | { type: 'claim_host' }
   | { type: 'quick_match_discard'; cardIds: string[]; seq: number }
   | { type: 'spectate_player'; targetPlayerId: string | null }
+  | { type: 'toggle_allow_spectate'; allow: boolean }
   | { type: 'leave_room' }
   | { type: 'chat'; message: string }
   | { type: 'ping' };

@@ -269,5 +269,17 @@ describe('Rules Engine Validations', () => {
     expect(p4State.spectatingPlayerId).toBe('p1');
     expect(p4State.spectatedHand).toHaveLength(2);
     expect(p4State.spectatedHandTotal).toBe(9); // 4 + 5
+
+    // If p1 disables spectating, p4 MUST NOT receive p1's hand
+    const privateState: AuthoritativeGameState = {
+      ...authState,
+      players: authState.players.map((p) =>
+        p.id === 'p1' ? { ...p, allowSpectate: false } : p
+      ),
+    };
+    const p4PrivateView = getPersonalizedState(privateState, 'p4');
+    expect(p4PrivateView.spectatingPlayerId).toBeNull();
+    expect(p4PrivateView.spectatedHand).toBeNull();
+    expect(p4PrivateView.players.find((p) => p.id === 'p1')?.allowSpectate).toBe(false);
   });
 });

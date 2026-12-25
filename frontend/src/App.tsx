@@ -18,6 +18,8 @@ import {
 import {
   BookOpen,
   ChevronDown,
+  Eye,
+  EyeOff,
   LogOut,
   Menu,
   Moon,
@@ -149,6 +151,7 @@ export function App() {
     callShow,
     quickMatchDiscard,
     spectatePlayer,
+    toggleAllowSpectate,
     leaveRoom,
     chatBubbles,
     sendChat,
@@ -429,6 +432,37 @@ export function App() {
                   <span>{theme === 'dark' ? 'Light Table' : 'Dark Table'}</span>
                 </span>
               </button>
+
+              {/* Allow Spectating Toggle (for seated/active players) */}
+              {gameState && !gameState.isSpectator && !gameState.isEliminated && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    toggleAllowSpectate(!gameState.allowSpectate);
+                    setShowNavMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center space-x-2.5">
+                    {gameState.allowSpectate ? (
+                      <Eye className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <EyeOff className="w-4 h-4 text-amber-400" />
+                    )}
+                    <span>{gameState.allowSpectate ? 'Allow Spectating' : 'Spectating Blocked'}</span>
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      gameState.allowSpectate
+                        ? 'text-emerald-300 bg-emerald-500/20'
+                        : 'text-amber-300 bg-amber-500/20'
+                    }`}
+                  >
+                    {gameState.allowSpectate ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              )}
 
               {/* Rules */}
               <button

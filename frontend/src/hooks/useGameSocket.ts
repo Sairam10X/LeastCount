@@ -315,6 +315,13 @@ export function useGameSocket(roomCode: string | null) {
     [send]
   );
 
+  const toggleAllowSpectate = useCallback(
+    (allow: boolean) => {
+      send({ type: 'toggle_allow_spectate', allow });
+    },
+    [send]
+  );
+
   const leaveRoom = useCallback(() => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'leave_room' }));
@@ -351,6 +358,7 @@ export function useGameSocket(roomCode: string | null) {
     callShow,
     quickMatchDiscard,
     spectatePlayer,
+    toggleAllowSpectate,
     leaveRoom,
     sendChat,
     reconnect: connect,

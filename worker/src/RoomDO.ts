@@ -295,6 +295,9 @@ export class RoomDO extends DurableObject<Env> {
       case 'spectate_player':
         await this.handleSpectatePlayer(ws, player, msg.targetPlayerId);
         break;
+      case 'toggle_allow_spectate':
+        await this.handleToggleAllowSpectate(ws, player, msg.allow);
+        break;
       case 'leave_room':
         await this.handleLeaveRoom(ws, player);
         break;
@@ -1150,6 +1153,7 @@ export class RoomDO extends DurableObject<Env> {
           p.id === player.spectatingPlayerId &&
           !p.isEliminated &&
           !p.isSpectator &&
+          p.allowSpectate !== false &&
           p.id !== player.id
       );
       if (existingTarget) {
@@ -1178,6 +1182,10 @@ export class RoomDO extends DurableObject<Env> {
       this.sendError(ws, 'Selected player is not currently active in this round.');
       return;
     }
+    if (target.allowSpectate === false) {
+      this.sendError(ws, `${target.name} has disabled spectating.`);
+      return;
+    }
 
     player.spectatingPlayerId = target.id;
     await this.saveState();
@@ -1185,6 +1193,54 @@ export class RoomDO extends DurableObject<Env> {
     try {
       ws.send(JSON.stringify({ type: 'sync', state: personalized }));
     } catch {}
+  }
+
+  private async handleToggleAllowSpectate(
+    ws: WebSocket,
+    player: PlayerInternal,
+    allow: boolean
+  ): Promise<void> {
+    if (player.isSpectator) {
+      this.sendError(ws, 'Spectators cannot toggle hand privacy.');
+      return;
+    }
+
+    const nextAllow = Boolean(allow);
+    player.allowSpectate = nextAllow;
+
+    if (!nextAllow) {
+      // Clear anyone currently watching this player so their hand is immediately hidden
+      // and notify those watchers that they can pick another open player.
+      const kickedWatchers = new Set<string>();
+      for (const p of this.state.players) {
+        if (p.spectatingPlayerId === player.id) {
+          p.spectatingPlayerId = null;
+          kickedWatchers.add(p.id);
+        }
+      }
+      if (kickedWatchers.size > 0) {
+        const notice: ServerMessage = {
+          type: 'toast',
+          message: `${player.name} turned off spectating. You can choose another player.`,
+          variant: 'warning',
+        };
+        const raw = JSON.stringify(notice);
+        for (const sock of this.ctx.getWebSockets()) {
+          const att = this.getAttachment(sock);
+          if (att && kickedWatchers.has(att.playerId)) {
+            try {
+              sock.send(raw);
+            } catch {}
+          }
+        }
+      }
+      this.addLog(`${player.name} disabled spectating on their hand.`, 'system');
+    } else {
+      this.addLog(`${player.name} enabled spectating on their hand.`, 'system');
+    }
+
+    await this.saveState();
+    this.broadcastSync();
   }
 
   private async handleLeaveRoom(ws: WebSocket, player: PlayerInternal): Promise<void> {

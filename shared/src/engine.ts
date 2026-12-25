@@ -254,6 +254,7 @@ export function getPersonalizedState(
         p.id === targetPlayer.spectatingPlayerId &&
         !p.isEliminated &&
         !p.isSpectator &&
+        p.allowSpectate !== false &&
         p.id !== targetPlayerId
     );
     if (spectateTarget) {
@@ -299,6 +300,7 @@ export function getPersonalizedState(
     score: p.score,
     roundScores: p.roundScores,
     isEliminated: p.isEliminated,
+    allowSpectate: p.allowSpectate !== false,
   }));
 
   return {
@@ -311,6 +313,7 @@ export function getPersonalizedState(
     isHost,
     isSpectator,
     isEliminated,
+    allowSpectate: targetPlayer?.allowSpectate !== false,
     myHand,
     myHandTotal,
     spectatingPlayerId,

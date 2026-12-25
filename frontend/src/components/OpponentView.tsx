@@ -1,6 +1,6 @@
 import React from 'react';
 import { PlayerPublic } from 'shared';
-import { Eye } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 
 interface OpponentViewProps {
   player: PlayerPublic;
@@ -25,8 +25,9 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   isBeingSpectated = false,
   onSpectate,
 }) => {
+  const isSpectateBlocked = player.allowSpectate === false;
   const isClickableForSpectate =
-    canSpectate && !player.isEliminated && !player.isSpectator && !isSpectateLocked;
+    canSpectate && !player.isEliminated && !player.isSpectator && !isSpectateLocked && !isSpectateBlocked;
 
   return (
     <div
@@ -34,6 +35,8 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
       title={
         isBeingSpectated
           ? `Watching ${player.name} for this round`
+          : canSpectate && isSpectateBlocked && !player.isEliminated && !player.isSpectator
+          ? `${player.name} disabled spectating`
           : isClickableForSpectate
           ? `Tap to watch ${player.name}'s hand (1 player per round)`
           : undefined
@@ -118,6 +121,12 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
           >
             <Eye className="w-2.5 h-2.5" />
             <span>{isBeingSpectated ? 'Watching' : 'Watch'}</span>
+          </span>
+        )}
+        {canSpectate && !player.isEliminated && !player.isSpectator && isSpectateBlocked && (
+          <span className="text-[9px] font-semibold flex items-center space-x-0.5 mt-0.5 text-slate-500">
+            <EyeOff className="w-2.5 h-2.5" />
+            <span>Private</span>
           </span>
         )}
       </div>
