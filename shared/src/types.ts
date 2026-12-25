@@ -29,29 +29,29 @@ export type AceValue = 1 | 14;
 
 export interface GameSettings {
   maxPlayers: number; // 2 to 8 (default: 4)
-  deckMode: DeckMode; // single (52) or double (104)
-  printedJokers: boolean; // 2 printed jokers per deck, value = 0
-  externalJokers: boolean; // Cut/random joker card per round; all cards of matching rank = 0 pts & wild match
-  faceCardValue: FaceCardValue; // K, Q, J = 10 or 13, 12, 11
-  aceValue: AceValue; // 1 or 14
-  showLimit: number; // max hand sum allowed to call show, default 10 (0 = no limit)
-  wrongShowPenalty: number; // penalty points added on wrong show, default 40
-  gameTargetScore: number; // points to get eliminated, default 100 (0 for single round mode)
-  singleRoundMode: boolean; // if true, game finishes after one round
-  quickMatch: boolean; // slap/quick match rule (out of turn matching rank), default false
-  turnTimerSeconds: number; // 0 = off, or 15, 30, 45, 60
+  deckMode: DeckMode; // single (52) or double (104), default: double
+  printedJokers: boolean; // 2 printed jokers per deck, value = 0, default: true
+  externalJokers: boolean; // Cut/random joker card per round; all cards of matching rank = 0 pts & wild match, default: true
+  faceCardValue: FaceCardValue; // K, Q, J = 10 or 13, 12, 11, default: ten
+  aceValue: AceValue; // 1 or 14, default: 1
+  showLimit: number; // max hand sum allowed to call show, default: 0 (no limit)
+  wrongShowPenalty: number; // penalty points added on wrong show, default: 50
+  gameTargetScore: number; // points to get eliminated, default: 200 (0 for single round mode)
+  singleRoundMode: boolean; // if true, game finishes after one round, default: false
+  quickMatch: boolean; // slap/quick match rule (out of turn matching rank), default: false
+  turnTimerSeconds: number; // 0 = off, or 15, 30, 45, 60, default: 0
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
   maxPlayers: 4,
-  deckMode: 'single',
-  printedJokers: false,
-  externalJokers: false,
+  deckMode: 'double',
+  printedJokers: true,
+  externalJokers: true,
   faceCardValue: 'ten',
   aceValue: 1,
-  showLimit: 10,
-  wrongShowPenalty: 40,
-  gameTargetScore: 100,
+  showLimit: 0,
+  wrongShowPenalty: 50,
+  gameTargetScore: 200,
   singleRoundMode: false,
   quickMatch: false,
   turnTimerSeconds: 0,

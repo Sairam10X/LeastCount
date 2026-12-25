@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_SETTINGS } from 'shared';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
 import { BrandLogo } from './components/BrandLogo';
@@ -274,18 +275,6 @@ export function App() {
         theme === 'dark' ? 'table-felt text-slate-100' : 'table-felt-light text-slate-900'
       }`}
     >
-      {/* Floating Exit Landscape Pill when Virtual Landscape is active */}
-      {isLandscapeMode && isMobilePortrait && (
-        <button
-          onClick={toggleLandscapeMode}
-          className="fixed bottom-2 right-2 z-50 bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-400/50 rounded-full px-3 py-1 shadow-2xl text-xs font-bold flex items-center space-x-1 backdrop-blur"
-          title="Exit Landscape mode"
-        >
-          <RotateCw className="w-3.5 h-3.5" />
-          <span>Exit Landscape</span>
-        </button>
-      )}
-
       {/* HEADER NAVBAR */}
       <header className="w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 z-40 flex-shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
@@ -313,8 +302,20 @@ export function App() {
           )}
         </div>
 
-        {/* Options Dropdown Menu */}
-        <div className="relative flex-shrink-0" ref={navMenuRef}>
+        {/* Right Controls: Optional Exit Landscape Pill + Options Dropdown Menu */}
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {isLandscapeMode && isMobilePortrait && (
+            <button
+              type="button"
+              onClick={toggleLandscapeMode}
+              className="flex items-center space-x-1 px-2 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+              title="Exit Landscape mode"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>Exit</span>
+            </button>
+          )}
+          <div className="relative flex-shrink-0" ref={navMenuRef}>
           <button
             type="button"
             onClick={() => setShowNavMenu((prev) => !prev)}
@@ -454,6 +455,7 @@ export function App() {
               )}
             </div>
           )}
+          </div>
         </div>
       </header>
 
@@ -704,20 +706,7 @@ export function App() {
       <HowToPlayModal
         isOpen={showHowToPlay}
         onClose={() => setShowHowToPlay(false)}
-        settings={gameState?.settings || {
-          maxPlayers: 4,
-          deckMode: 'single',
-          printedJokers: false,
-          externalJokers: false,
-          faceCardValue: 'ten',
-          aceValue: 1,
-          showLimit: 10,
-          wrongShowPenalty: 40,
-          gameTargetScore: 100,
-          singleRoundMode: false,
-          quickMatch: false,
-          turnTimerSeconds: 0,
-        }}
+        settings={gameState?.settings || DEFAULT_SETTINGS}
       />
 
       <ActivityLog

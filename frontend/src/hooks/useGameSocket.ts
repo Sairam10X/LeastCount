@@ -39,6 +39,7 @@ export function useGameSocket(roomCode: string | null) {
   const socketRef = useRef<WebSocket | null>(null);
   const pingIntervalRef = useRef<number | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
+  const connectRef = useRef<() => void>(() => {});
   const seqRef = useRef<number>(1);
   const mountedRef = useRef<boolean>(true);
 
@@ -74,11 +75,17 @@ export function useGameSocket(roomCode: string | null) {
     return `${protocol}//${window.location.host}/ws/${code.toUpperCase()}`;
   }, []);
 
-  const send = useCallback((msg: ClientMessage) => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify(msg));
-    }
-  }, []);
+  const send = useCallback(
+    (msg: ClientMessage) => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify(msg));
+      } else if (msg.type !== 'ping') {
+        addToast('Connection lost — reconnecting...', 'warning');
+        connectRef.current();
+      }
+    },
+    [addToast]
+  );
 
   const connect = useCallback(() => {
     if (!roomCode) return;
@@ -187,13 +194,28 @@ export function useGameSocket(roomCode: string | null) {
   }, [roomCode, getWebSocketUrl, addToast]);
 
   useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
+
+  useEffect(() => {
     mountedRef.current = true;
     if (roomCode) {
       connect();
     }
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && roomCode) {
+        const ws = socketRef.current;
+        if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+          connect();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       mountedRef.current = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (socketRef.current) {

@@ -79,8 +79,8 @@ export const Card: React.FC<CardProps> = ({
     <motion.div
       onClick={!disabled && onClick ? onClick : undefined}
       animate={{
-        y: isSelected ? -14 : 0,
-        scale: isSelected ? 1.05 : 1,
+        y: isSelected ? -10 : 0,
+        scale: isSelected ? 1.04 : 1,
       }}
       transition={{ type: 'spring', stiffness: 350, damping: 25 }}
       className={`relative ${sizeClasses} bg-white border border-slate-300 shadow-card flex flex-col justify-between p-1.5 sm:p-2 cursor-pointer select-none font-bold overflow-hidden ${

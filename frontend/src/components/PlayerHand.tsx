@@ -106,8 +106,8 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
         </div>
       )}
 
-      {/* Hand Controls Bar */}
-      <div className="lc-controls-bar w-full max-w-2xl px-2 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-1.5 flex-shrink-0">
+      {/* Hand Controls Bar - z-30 guarantees Discard/Show/Chat stay tappable above lifted cards */}
+      <div className="lc-controls-bar relative z-30 w-full max-w-2xl px-2 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-2 flex-shrink-0">
         {/* Badges: Self Score & Current Hand Total + Mobile Chat */}
         <div className="lc-controls-badges w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -314,9 +314,9 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
         </div>
       )}
 
-      {/* Interactive Fanned Hand - Fully visible without scrolling */}
-      <div className="relative w-full max-w-xl px-2 flex items-center justify-center pt-0.5 pb-1 overflow-visible flex-shrink-0">
-        <div className="flex items-center -space-x-3 sm:-space-x-4 md:-space-x-5 hover:space-x-1 transition-all duration-200">
+      {/* Interactive Fanned Hand - Fully visible without scrolling, pt-3 keeps lifted cards below buttons */}
+      <div className="relative z-10 w-full max-w-xl px-2 flex items-center justify-center pt-3 pb-1 overflow-visible flex-shrink-0">
+        <div className="flex items-center -space-x-3 sm:-space-x-4 md:-space-x-5 sm:hover:space-x-1 transition-all duration-200">
           {hand.map((card, idx) => {
             const isSelected = selectedCardIds.includes(card.id);
             const isWild = Boolean(

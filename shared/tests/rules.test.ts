@@ -106,12 +106,13 @@ describe('Rules Engine Validations', () => {
   });
 
   it('validates show only when hand total is <= showLimit in action phase', () => {
+    const showLimitSettings = { ...DEFAULT_SETTINGS, showLimit: 10 };
     const lowHand: Card[] = [
       { id: '1', suit: 'H', rank: '2' },
       { id: '2', suit: 'S', rank: '3' },
-    ]; // total 5 <= default limit 10
+    ]; // total 5 <= limit 10
 
-    const validShow = validateShow(lowHand, DEFAULT_SETTINGS, 'action');
+    const validShow = validateShow(lowHand, showLimitSettings, 'action');
     expect(validShow.valid).toBe(true);
 
     const highHand: Card[] = [
@@ -119,17 +120,16 @@ describe('Rules Engine Validations', () => {
       { id: '2', suit: 'S', rank: '10' },
     ]; // total 20 > 10
 
-    const invalidShowTotal = validateShow(highHand, DEFAULT_SETTINGS, 'action');
+    const invalidShowTotal = validateShow(highHand, showLimitSettings, 'action');
     expect(invalidShowTotal.valid).toBe(false);
     expect(invalidShowTotal.error).toMatch(/exceeds/i);
 
-    const invalidShowPhase = validateShow(lowHand, DEFAULT_SETTINGS, 'draw');
+    const invalidShowPhase = validateShow(lowHand, showLimitSettings, 'draw');
     expect(invalidShowPhase.valid).toBe(false);
     expect(invalidShowPhase.error).toMatch(/start of your turn/i);
 
-    // No limit option (showLimit = 0) allows any hand total to call show
-    const noLimitSettings = { ...DEFAULT_SETTINGS, showLimit: 0 };
-    const validNoLimitShow = validateShow(highHand, noLimitSettings, 'action');
+    // No limit option (default showLimit = 0) allows any hand total to call show
+    const validNoLimitShow = validateShow(highHand, DEFAULT_SETTINGS, 'action');
     expect(validNoLimitShow.valid).toBe(true);
   });
 

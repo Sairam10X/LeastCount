@@ -419,11 +419,11 @@ export const Lobby: React.FC<LobbyProps> = ({
               className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none"
             >
               <option value={0} className="bg-slate-900 text-amber-300 font-bold py-1.5">
-                No Limit (Any Hand)
+                No Limit (Any Hand) (Default)
               </option>
               <option value={5} className="bg-slate-900 text-white py-1.5">≤ 5 Points</option>
               <option value={7} className="bg-slate-900 text-white py-1.5">≤ 7 Points</option>
-              <option value={10} className="bg-slate-900 text-white py-1.5">≤ 10 Points (Default)</option>
+              <option value={10} className="bg-slate-900 text-white py-1.5">≤ 10 Points</option>
               <option value={12} className="bg-slate-900 text-white py-1.5">≤ 12 Points</option>
               <option value={15} className="bg-slate-900 text-white py-1.5">≤ 15 Points</option>
               <option value={20} className="bg-slate-900 text-white py-1.5">≤ 20 Points</option>
@@ -488,9 +488,9 @@ export const Lobby: React.FC<LobbyProps> = ({
                 className="bg-slate-800 hover:bg-slate-750 text-white border border-slate-600 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 cursor-pointer outline-none max-w-[165px] sm:max-w-none"
               >
                 <option value="50" className="bg-slate-900 text-white py-1.5">Target 50 Pts</option>
-                <option value="100" className="bg-slate-900 text-white py-1.5">Target 100 Pts (Default)</option>
+                <option value="100" className="bg-slate-900 text-white py-1.5">Target 100 Pts</option>
                 <option value="150" className="bg-slate-900 text-white py-1.5">Target 150 Pts</option>
-                <option value="200" className="bg-slate-900 text-white py-1.5">Target 200 Pts</option>
+                <option value="200" className="bg-slate-900 text-white py-1.5">Target 200 Pts (Default)</option>
                 <option value="custom" className="bg-slate-900 text-emerald-400 font-semibold py-1.5">Custom Target...</option>
                 <option value="single" className="bg-slate-900 text-white py-1.5">Single Round Mode</option>
               </select>
