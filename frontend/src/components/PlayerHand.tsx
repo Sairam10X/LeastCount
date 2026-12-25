@@ -161,8 +161,31 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
           )}
         </div>
 
-        {/* Action Buttons: Discard, Show & Desktop Chat */}
+        {/* Action Buttons: Show, Discard & Desktop Chat */}
         <div className="lc-controls-actions w-full sm:w-auto flex items-center justify-center sm:justify-end gap-2">
+          {/* Show / Declare Button */}
+          <button
+            onClick={onShow}
+            disabled={!canShow || isActionDisabled}
+            className={`flex-1 sm:flex-none flex items-center justify-center space-x-1.5 px-3 sm:px-4 py-1.5 rounded-lg font-black text-xs sm:text-sm shadow-lg transition active:scale-95 whitespace-nowrap ${
+              canShow
+                ? 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 ring-2 ring-amber-300 shadow-amber-500/40 animate-bounce'
+                : 'bg-slate-800/80 text-slate-500 cursor-not-allowed border border-slate-700/60'
+            }`}
+            title={
+              !isMyTurn
+                ? 'Can only call Show on your turn'
+                : turnPhase !== 'action'
+                ? 'Can only call Show before discarding'
+                : hasShowLimit && handTotal > settings.showLimit
+                ? `Hand total (${handTotal}) must be <= ${settings.showLimit} to call Show`
+                : 'Declare Show to end the round!'
+            }
+          >
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>SHOW!</span>
+          </button>
+
           {/* Discard Button */}
           <button
             onClick={onDiscard}
@@ -197,29 +220,6 @@ export const PlayerHand: React.FC<PlayerHandProps> = ({
                 ? 'Match (No Pick!)'
                 : `Discard (${selectedCardIds.length})`}
             </span>
-          </button>
-
-          {/* Show / Declare Button */}
-          <button
-            onClick={onShow}
-            disabled={!canShow || isActionDisabled}
-            className={`flex-1 sm:flex-none flex items-center justify-center space-x-1.5 px-3 sm:px-4 py-1.5 rounded-lg font-black text-xs sm:text-sm shadow-lg transition active:scale-95 whitespace-nowrap ${
-              canShow
-                ? 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 ring-2 ring-amber-300 shadow-amber-500/40 animate-bounce'
-                : 'bg-slate-800/80 text-slate-500 cursor-not-allowed border border-slate-700/60'
-            }`}
-            title={
-              !isMyTurn
-                ? 'Can only call Show on your turn'
-                : turnPhase !== 'action'
-                ? 'Can only call Show before discarding'
-                : hasShowLimit && handTotal > settings.showLimit
-                ? `Hand total (${handTotal}) must be <= ${settings.showLimit} to call Show`
-                : 'Declare Show to end the round!'
-            }
-          >
-            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>SHOW!</span>
           </button>
 
           {/* Desktop/Landscape Quick Chat Toggle */}
