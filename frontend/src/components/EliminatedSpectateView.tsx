@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Card as CardType, GameSettings, PlayerPublic } from 'shared';
 import { Card } from './Card';
-import { Eye, EyeOff, MessageSquare, Send, Skull } from 'lucide-react';
+import { Eye, Lock, MessageSquare, Send, Skull } from 'lucide-react';
 
 interface EliminatedSpectateViewProps {
+  isEliminated: boolean;
+  isSpectator: boolean;
   myScore: number;
   settings: GameSettings;
   activeOpponents: PlayerPublic[];
@@ -19,6 +21,8 @@ interface EliminatedSpectateViewProps {
 const QUICK_CHATS = ['GG! 👏', 'Good luck! 🍀', 'Nice play! 🔥', 'Oops! 😅', 'Hurry up! ⏳', 'Show time! 🏆'];
 
 export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
+  isEliminated,
+  isSpectator,
   myScore,
   settings,
   activeOpponents,
@@ -34,6 +38,7 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
   const [customText, setCustomText] = useState('');
 
   const spectatedPlayer = activeOpponents.find((p) => p.id === spectatingPlayerId) || null;
+  const isLocked = Boolean(spectatingPlayerId && spectatedPlayer);
 
   return (
     <div className="w-full flex flex-col items-center pb-1 pt-0 select-none relative flex-shrink-0">
@@ -45,18 +50,27 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         </div>
       )}
 
-      {/* Eliminated Status + Player Picker Bar */}
-      <div className="w-full max-w-2xl px-2 sm:px-4 flex flex-wrap items-center justify-between gap-1.5 mb-1.5 flex-shrink-0">
-        <div className="flex items-center space-x-1.5">
-          <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-rose-500/50 bg-rose-950/70 text-rose-300 text-xs font-bold shadow">
-            <Skull className="w-3.5 h-3.5 text-rose-400" />
-            <span>Eliminated</span>
-            <span className="font-mono text-white ml-1">({myScore}/{settings.gameTargetScore})</span>
-          </div>
+      {/* Spectator / Eliminated Status + Player Picker Bar */}
+      <div className="relative z-30 w-full max-w-2xl px-2 sm:px-4 flex flex-wrap items-center justify-between gap-1.5 mb-2 flex-shrink-0">
+        <div className="flex items-center flex-wrap gap-1.5">
+          {isEliminated ? (
+            <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-rose-500/50 bg-rose-950/70 text-rose-300 text-xs font-bold shadow whitespace-nowrap">
+              <Skull className="w-3.5 h-3.5 text-rose-400" />
+              <span>Eliminated</span>
+              {!settings.singleRoundMode && (
+                <span className="font-mono text-white ml-0.5">({myScore}/{settings.gameTargetScore})</span>
+              )}
+            </div>
+          ) : isSpectator ? (
+            <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-sky-500/50 bg-sky-950/70 text-sky-300 text-xs font-bold shadow whitespace-nowrap">
+              <Eye className="w-3.5 h-3.5 text-sky-400" />
+              <span>Spectator</span>
+            </div>
+          ) : null}
 
           {spectatedPlayer && spectatedHandTotal !== null && (
-            <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-indigo-400/50 bg-indigo-950/80 text-indigo-200 text-xs font-bold shadow">
-              <Eye className="w-3.5 h-3.5 text-indigo-400" />
+            <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full border border-indigo-400/50 bg-indigo-950/80 text-indigo-200 text-xs font-bold shadow whitespace-nowrap">
+              <Lock className="w-3 h-3 text-amber-300" />
               <span className="truncate max-w-[90px]">{spectatedPlayer.name}</span>
               <span className="font-mono text-amber-300">({spectatedHandTotal} pts)</span>
             </div>
@@ -65,34 +79,28 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
 
         {/* Player Selection Pills + Chat */}
         <div className="flex items-center flex-wrap gap-1 relative">
-          {activeOpponents.map((opp) => {
-            const isSelected = opp.id === spectatingPlayerId;
-            return (
+          {!isLocked &&
+            activeOpponents.map((opp) => (
               <button
                 key={opp.id}
-                onClick={() => onSpectatePlayer(isSelected ? null : opp.id)}
-                className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white border-indigo-400 shadow ring-2 ring-indigo-400/50'
-                    : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
-                }`}
-                title={isSelected ? `Stop spectating ${opp.name}` : `Spectate ${opp.name}'s hand`}
+                type="button"
+                onClick={() => onSpectatePlayer(opp.id)}
+                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border bg-slate-800/90 hover:bg-indigo-600 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400"
+                title={`Watch ${opp.name}'s hand for this round (1 player per round)`}
               >
                 <Eye className="w-3 h-3" />
                 <span className="truncate max-w-[75px]">{opp.name}</span>
               </button>
-            );
-          })}
+            ))}
 
-          {spectatingPlayerId && (
-            <button
-              onClick={() => onSpectatePlayer(null)}
-              className="flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-              title="Hide spectated hand"
+          {isLocked && (
+            <span
+              className="flex items-center space-x-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800/80 text-amber-300 border border-amber-500/30 whitespace-nowrap"
+              title="You can choose a different player when the next round begins"
             >
-              <EyeOff className="w-3 h-3" />
-              <span className="hidden sm:inline">Hide</span>
-            </button>
+              <Lock className="w-3 h-3" />
+              <span>1 per round</span>
+            </span>
           )}
 
           {onSendChat && (
@@ -201,7 +209,7 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         </div>
       ) : (
         <div className="w-full max-w-md mx-auto py-3 px-4 rounded-xl bg-slate-900/60 border border-slate-700/60 text-center text-xs text-slate-300">
-          👁️ Select any active player above (or tap their avatar) to spectate their hand live!
+          👁️ Pick <strong>1 active player</strong> above (or tap their avatar) to view their cards for this round. Locked until the next round!
         </div>
       )}
     </div>

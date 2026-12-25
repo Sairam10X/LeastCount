@@ -620,14 +620,9 @@ export class RoomDO extends DurableObject<Env> {
       timestamp: Date.now(),
     };
 
-    // Clear invalid spectating targets if that player got eliminated
+    // Reset spectating choice every new round (1 player per round limit)
     for (const p of this.state.players) {
-      if (p.spectatingPlayerId) {
-        const stillActive = activePlayers.some((ap) => ap.id === p.spectatingPlayerId);
-        if (!stillActive) {
-          p.spectatingPlayerId = null;
-        }
-      }
+      p.spectatingPlayerId = null;
     }
 
     // First turn goes to player immediately after the dealer
@@ -1123,28 +1118,52 @@ export class RoomDO extends DurableObject<Env> {
     player: PlayerInternal,
     targetPlayerId: string | null
   ): Promise<void> {
-    if (!player.isEliminated) {
-      this.sendError(ws, 'Only eliminated players can spectate other hands.');
+    if (!player.isEliminated && !player.isSpectator) {
+      this.sendError(ws, 'Only spectators or eliminated players can view other hands.');
+      return;
+    }
+    if (this.state.status !== 'playing') {
+      this.sendError(ws, 'You can choose a player to watch once the round starts.');
       return;
     }
 
-    if (!targetPlayerId) {
-      player.spectatingPlayerId = null;
-    } else {
-      const target = this.state.players.find(
+    // Enforce one-player-per-round lock once a valid active target is chosen
+    if (player.spectatingPlayerId) {
+      const existingTarget = this.state.players.find(
         (p) =>
-          p.id === targetPlayerId &&
+          p.id === player.spectatingPlayerId &&
           !p.isEliminated &&
           !p.isSpectator &&
           p.id !== player.id
       );
-      if (!target) {
-        this.sendError(ws, 'Selected player is not currently active in this round.');
+      if (existingTarget) {
+        if (targetPlayerId !== existingTarget.id) {
+          this.sendError(
+            ws,
+            `You are locked to watching ${existingTarget.name} for this round. You can pick again next round.`
+          );
+        }
         return;
       }
-      player.spectatingPlayerId = target.id;
     }
 
+    if (!targetPlayerId) {
+      return;
+    }
+
+    const target = this.state.players.find(
+      (p) =>
+        p.id === targetPlayerId &&
+        !p.isEliminated &&
+        !p.isSpectator &&
+        p.id !== player.id
+    );
+    if (!target) {
+      this.sendError(ws, 'Selected player is not currently active in this round.');
+      return;
+    }
+
+    player.spectatingPlayerId = target.id;
     await this.saveState();
     const personalized = getPersonalizedState(this.state, player.id);
     try {

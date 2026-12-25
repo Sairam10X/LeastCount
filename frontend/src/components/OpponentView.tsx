@@ -9,6 +9,7 @@ interface OpponentViewProps {
   turnTimeRemaining: number | null;
   chatMessage?: string;
   canSpectate?: boolean;
+  isSpectateLocked?: boolean;
   isBeingSpectated?: boolean;
   onSpectate?: () => void;
 }
@@ -20,19 +21,21 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   turnTimeRemaining,
   chatMessage,
   canSpectate = false,
+  isSpectateLocked = false,
   isBeingSpectated = false,
   onSpectate,
 }) => {
-  const isClickableForSpectate = canSpectate && !player.isEliminated && !player.isSpectator;
+  const isClickableForSpectate =
+    canSpectate && !player.isEliminated && !player.isSpectator && !isSpectateLocked;
 
   return (
     <div
       onClick={isClickableForSpectate && onSpectate ? onSpectate : undefined}
       title={
-        isClickableForSpectate
-          ? isBeingSpectated
-            ? `Currently spectating ${player.name} (tap to stop)`
-            : `Tap to spectate ${player.name}'s hand`
+        isBeingSpectated
+          ? `Watching ${player.name} for this round`
+          : isClickableForSpectate
+          ? `Tap to watch ${player.name}'s hand (1 player per round)`
           : undefined
       }
       className={`relative flex items-center space-x-2 px-2.5 py-1.5 rounded-xl transition-all duration-300 flex-shrink-0 ${
@@ -107,7 +110,7 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
             Out
           </span>
         )}
-        {isClickableForSpectate && (
+        {(isClickableForSpectate || isBeingSpectated) && (
           <span
             className={`text-[9px] font-bold flex items-center space-x-0.5 mt-0.5 ${
               isBeingSpectated ? 'text-indigo-300' : 'text-slate-400'

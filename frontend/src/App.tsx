@@ -627,11 +627,14 @@ export function App() {
                         ? gameState.turnTimeRemaining
                         : null
                     }
-                    canSpectate={gameState.isEliminated}
+                    canSpectate={gameState.isEliminated || gameState.isSpectator}
+                    isSpectateLocked={Boolean(gameState.spectatingPlayerId)}
                     isBeingSpectated={gameState.spectatingPlayerId === opp.id}
-                    onSpectate={() =>
-                      spectatePlayer(gameState.spectatingPlayerId === opp.id ? null : opp.id)
-                    }
+                    onSpectate={() => {
+                      if (!gameState.spectatingPlayerId) {
+                        spectatePlayer(opp.id);
+                      }
+                    }}
                   />
                 ))}
               </div>
@@ -679,10 +682,12 @@ export function App() {
               />
             </div>
 
-            {/* Bottom: Eliminated Spectate Panel OR Player's Own Hand */}
-            {gameState.isEliminated ? (
+            {/* Bottom: Spectator / Eliminated Spectate Panel OR Player's Own Hand */}
+            {gameState.isEliminated || gameState.isSpectator ? (
               <div className="relative z-40 w-full flex-shrink-0">
                 <EliminatedSpectateView
+                  isEliminated={gameState.isEliminated}
+                  isSpectator={gameState.isSpectator}
                   myScore={myPlayer?.score ?? 0}
                   settings={gameState.settings}
                   activeOpponents={opponents.filter((o) => !o.isEliminated && !o.isSpectator)}
@@ -695,7 +700,7 @@ export function App() {
                   onSpectatePlayer={spectatePlayer}
                 />
               </div>
-            ) : !gameState.isSpectator ? (
+            ) : (
               <div className="relative z-40 w-full flex-shrink-0">
                 <PlayerHand
                   hand={gameState.myHand}
@@ -719,7 +724,7 @@ export function App() {
                   isActionDisabled={!isConnected}
                 />
               </div>
-            ) : null}
+            )}
           </div>
         )}
       </main>

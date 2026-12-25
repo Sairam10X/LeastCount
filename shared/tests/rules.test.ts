@@ -156,7 +156,7 @@ describe('Rules Engine Validations', () => {
     expect(getNextTurnPlayerId(players, 'p3')).toBe('p1');
   });
 
-  it('allows eliminated players to spectate an active player hand, while blocking active players', () => {
+  it('allows spectators and eliminated players to spectate one active player hand, while blocking active players', () => {
     const authState: AuthoritativeGameState = {
       roomCode: 'TEST',
       status: 'playing',
@@ -174,7 +174,7 @@ describe('Rules Engine Validations', () => {
           roundScores: [20],
           isEliminated: false,
           sessionToken: 't1',
-          spectatingPlayerId: 'p2', // Should be ignored since p1 is NOT eliminated
+          spectatingPlayerId: 'p2', // Should be ignored since p1 is NOT eliminated or spectator
         },
         {
           id: 'p2',
@@ -200,6 +200,19 @@ describe('Rules Engine Validations', () => {
           isEliminated: true,
           sessionToken: 't3',
           spectatingPlayerId: 'p2',
+        },
+        {
+          id: 'p4',
+          name: 'SpectatorViewer',
+          isHost: false,
+          connected: true,
+          isSpectator: true,
+          cardCount: 0,
+          score: 0,
+          roundScores: [],
+          isEliminated: false,
+          sessionToken: 't4',
+          spectatingPlayerId: 'p1',
         },
       ],
       currentTurnPlayerId: 'p1',
@@ -249,5 +262,12 @@ describe('Rules Engine Validations', () => {
     expect(p3State.spectatingPlayerId).toBe('p2');
     expect(p3State.spectatedHand).toHaveLength(2);
     expect(p3State.spectatedHandTotal).toBe(12); // K(10) + 2(2)
+
+    // Pure spectator p4 CAN see p1's hand and hand total
+    const p4State = getPersonalizedState(authState, 'p4');
+    expect(p4State.isSpectator).toBe(true);
+    expect(p4State.spectatingPlayerId).toBe('p1');
+    expect(p4State.spectatedHand).toHaveLength(2);
+    expect(p4State.spectatedHandTotal).toBe(9); // 4 + 5
   });
 });

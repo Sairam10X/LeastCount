@@ -248,7 +248,7 @@ export function getPersonalizedState(
   let spectatedHand: Card[] | null = null;
   let spectatedHandTotal: number | null = null;
 
-  if (isEliminated && targetPlayer?.spectatingPlayerId && state.status === 'playing') {
+  if ((isEliminated || isSpectator) && targetPlayer?.spectatingPlayerId && state.status === 'playing') {
     const spectateTarget = state.players.find(
       (p) =>
         p.id === targetPlayer.spectatingPlayerId &&
