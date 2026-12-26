@@ -9,6 +9,7 @@ command = "npm run build -w shared && npm run build -w frontend"
 [assets]
 directory = "frontend/dist"
 binding = "ASSETS"
+not_found_handling = "single-page-application"
 
 [durable_objects]
 bindings = [

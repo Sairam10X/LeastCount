@@ -122,7 +122,11 @@ export class RoomDO extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const roomCode = url.pathname.split('/')[2] || 'ROOM';
+    const roomCode = (
+      url.pathname.match(/^\/ws\/([a-zA-Z0-9_-]+)/)?.[1] ||
+      url.searchParams.get('room') ||
+      'ROOM'
+    ).toUpperCase();
     await this.ensureLoaded(roomCode);
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {

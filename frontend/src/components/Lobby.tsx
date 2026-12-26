@@ -74,12 +74,39 @@ export const Lobby: React.FC<LobbyProps> = ({
   const shareableUrl = `${window.location.origin}/room/${roomCode}`;
 
   const copyLink = async () => {
+    let success = false;
     try {
-      await navigator.clipboard.writeText(shareableUrl);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(shareableUrl);
+        success = true;
+      }
+    } catch {
+      success = false;
+    }
+
+    if (!success) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareableUrl;
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        textarea.style.top = '0';
+        textarea.setAttribute('readonly', '');
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, shareableUrl.length);
+        success = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        success = false;
+      }
+    }
+
+    if (success) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback
+    } else {
+      window.prompt('Copy this invite link:', shareableUrl);
     }
   };
 
@@ -129,6 +156,9 @@ export const Lobby: React.FC<LobbyProps> = ({
               <QRCodeSVG value={shareableUrl} size={160} />
               <span className="text-xs font-semibold text-slate-600">
                 Scan on phone or tablet to join
+              </span>
+              <span className="text-[11px] font-mono text-slate-500 break-all text-center select-all">
+                {shareableUrl}
               </span>
             </div>
           )}

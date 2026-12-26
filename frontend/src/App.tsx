@@ -14,6 +14,7 @@ import { HowToPlayModal } from './components/HowToPlayModal';
 import { ActivityLog } from './components/ActivityLog';
 import {
   getStoredPlayerName,
+  getStoredSession,
   saveStoredPlayerName,
 } from './utils/session';
 import {
@@ -38,23 +39,40 @@ import {
 
 export function App() {
   // Navigation / Route state
-  const [roomCode, setRoomCode] = useState<string | null>(() => {
+  const parseRoomCodeFromUrl = () => {
     // 1. Check path /room/:code or /:code
-    const pathMatch = window.location.pathname.match(/^\/(?:room\/)?([a-zA-Z0-9]{4,8})/i);
-    if (pathMatch) return pathMatch[1].toUpperCase();
+    const pathMatch = window.location.pathname.match(/^\/(?:room\/)?([a-zA-Z0-9]{4,8})\/?$/i);
+    if (pathMatch) {
+      const candidate = pathMatch[1].toUpperCase();
+      if (candidate !== 'HEALTH' && candidate !== 'ASSETS') {
+        return candidate;
+      }
+    }
 
     // 2. Check search params ?room=ABCDE
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
-    if (roomParam) return roomParam.toUpperCase();
+    if (roomParam && /^[a-zA-Z0-9]{4,8}$/i.test(roomParam.trim())) {
+      return roomParam.trim().toUpperCase();
+    }
 
     return null;
-  });
+  };
+
+  const [roomCode, setRoomCode] = useState<string | null>(() => parseRoomCodeFromUrl());
 
   const [playerName, setPlayerName] = useState<string>(() => getStoredPlayerName() || '');
+  const [joinLinkNameInput, setJoinLinkNameInput] = useState<string>(() => getStoredPlayerName() || '');
   const [joinCodeInput, setJoinCodeInput] = useState<string>('');
   const [joinAsSpectator, setJoinAsSpectator] = useState<boolean>(false);
   const [hasSubmittedJoin, setHasSubmittedJoin] = useState<boolean>(false);
+  const [needsJoinPrompt, setNeedsJoinPrompt] = useState<boolean>(() => {
+    const urlCode = parseRoomCodeFromUrl();
+    if (!urlCode) return false;
+    const hasSession = Boolean(getStoredSession(urlCode)?.sessionToken);
+    const hasName = Boolean(getStoredPlayerName().trim());
+    return !hasSession && !hasName;
+  });
 
   // UI state
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -203,13 +221,13 @@ export function App() {
     }
   }, [roomCode]);
 
-  // Auto-join if roomCode and playerName exist and not joined yet
+  // Auto-join if roomCode and playerName exist and not waiting on the link-join name prompt
   useEffect(() => {
-    if (isConnected && roomCode && playerName.trim() && !hasSubmittedJoin) {
+    if (isConnected && roomCode && playerName.trim() && !hasSubmittedJoin && !needsJoinPrompt) {
       join(playerName.trim(), joinAsSpectator);
       setHasSubmittedJoin(true);
     }
-  }, [isConnected, roomCode, playerName, hasSubmittedJoin, join, joinAsSpectator]);
+  }, [isConnected, roomCode, playerName, hasSubmittedJoin, needsJoinPrompt, join, joinAsSpectator]);
 
   // Audio & haptic vibration cues when player's turn arrives
   const wasMyTurnRef = useRef<boolean>(false);
@@ -241,8 +259,10 @@ export function App() {
 
   // Handlers
   const handleCreateRoom = () => {
-    if (!playerName.trim()) return;
-    saveStoredPlayerName(playerName);
+    const clean = playerName.trim();
+    if (!clean) return;
+    saveStoredPlayerName(clean);
+    setJoinLinkNameInput(clean);
 
     // Generate random 5-char alphanumeric code (excluding ambiguous chars 0/O, 1/I)
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -251,21 +271,42 @@ export function App() {
       code += chars.charAt(Math.floor(Math.random() * chars.length));
     }
 
+    setNeedsJoinPrompt(false);
     setRoomCode(code);
     setHasSubmittedJoin(false);
   };
 
   const handleJoinRoom = () => {
-    if (!playerName.trim() || !joinCodeInput.trim()) return;
-    saveStoredPlayerName(playerName);
-    setRoomCode(joinCodeInput.trim().toUpperCase());
+    const clean = playerName.trim();
+    const cleanCode = joinCodeInput.trim().toUpperCase();
+    if (!clean || !cleanCode) return;
+    saveStoredPlayerName(clean);
+    setJoinLinkNameInput(clean);
+    setNeedsJoinPrompt(false);
+    setRoomCode(cleanCode);
     setHasSubmittedJoin(false);
+  };
+
+  const handleJoinFromLink = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const clean = joinLinkNameInput.trim();
+    if (!clean || !roomCode) return;
+    saveStoredPlayerName(clean);
+    setPlayerName(clean);
+    setNeedsJoinPrompt(false);
+    if (isConnected) {
+      join(clean, joinAsSpectator);
+      setHasSubmittedJoin(true);
+    } else {
+      setHasSubmittedJoin(false);
+    }
   };
 
   const handleLeaveRoom = () => {
     voice.leaveVoice();
     leaveRoom();
     setRoomCode(null);
+    setNeedsJoinPrompt(false);
     setHasSubmittedJoin(false);
     setSelectedCardIds([]);
   };
@@ -854,6 +895,72 @@ export function App() {
                 </button>
               </div>
             </div>
+          </div>
+        ) : !gameState && needsJoinPrompt ? (
+          /* Shared Link Entry: Prompt new player for their name before joining */
+          <div className="flex-1 overflow-y-auto flex items-center justify-center p-4">
+            <form
+              onSubmit={handleJoinFromLink}
+              className="w-full max-w-md bg-slate-900/90 border border-slate-700/80 rounded-2xl shadow-2xl p-6 sm:p-8 backdrop-blur-md space-y-5"
+            >
+              <div className="text-center">
+                <BrandLogo className="w-14 h-14 mx-auto shadow-xl mb-3 rounded-2xl" />
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Join Room{' '}
+                  <span className="font-mono text-emerald-400 tracking-widest">
+                    {roomCode}
+                  </span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  Enter your name to join the game
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Your Display Name
+                </label>
+                <input
+                  type="text"
+                  maxLength={18}
+                  autoFocus
+                  placeholder="e.g. Maya"
+                  value={joinLinkNameInput}
+                  onChange={(e) => setJoinLinkNameInput(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="linkSpectatorCheck"
+                  checked={joinAsSpectator}
+                  onChange={(e) => setJoinAsSpectator(e.target.checked)}
+                  className="rounded bg-slate-800 border-slate-700 text-indigo-600 focus:ring-0"
+                />
+                <label htmlFor="linkSpectatorCheck" className="text-xs text-slate-400 cursor-pointer">
+                  Join as Spectator
+                </label>
+              </div>
+
+              <div className="space-y-2">
+                <button
+                  type="submit"
+                  disabled={!joinLinkNameInput.trim()}
+                  className="w-full py-3 rounded-xl font-black text-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-lg shadow-emerald-600/30 ring-1 ring-emerald-400 transition active:scale-98 cursor-pointer"
+                >
+                  {isConnected ? 'JOIN ROOM' : 'CONNECT & JOIN'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveRoom}
+                  className="w-full py-2 rounded-xl font-semibold text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
+                >
+                  Back to Home
+                </button>
+              </div>
+            </form>
           </div>
         ) : !gameState ? (
           /* Connecting / Joining State */
