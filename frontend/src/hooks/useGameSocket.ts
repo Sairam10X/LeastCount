@@ -44,6 +44,7 @@ export function useGameSocket(roomCode: string | null) {
     isExistingConnected: boolean;
   } | null>(null);
   const [takenOverMessage, setTakenOverMessage] = useState<string | null>(null);
+  const [kickedMessage, setKickedMessage] = useState<string | null>(null);
   const voiceSignalListenersRef = useRef<
     Set<(fromPlayerId: string, signal: VoiceSignal) => void>
   >(new Set());
@@ -159,6 +160,7 @@ export function useGameSocket(roomCode: string | null) {
         } else if (msg.type === 'joined') {
           setNameConflict(null);
           setTakenOverMessage(null);
+          setKickedMessage(null);
           setMyPlayerId(msg.playerId);
           saveStoredSession({
             playerId: msg.playerId,
@@ -197,6 +199,32 @@ export function useGameSocket(roomCode: string | null) {
           setMyPlayerId(null);
           setVoicePeers([]);
           setTakenOverMessage(msg.message);
+        } else if (msg.type === 'kicked') {
+          // Stop reconnecting & clear session when removed by host
+          if (roomCode) {
+            clearStoredSession(roomCode);
+          }
+          if (reconnectTimeoutRef.current) {
+            clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = null;
+          }
+          if (pingIntervalRef.current) {
+            clearInterval(pingIntervalRef.current);
+            pingIntervalRef.current = null;
+          }
+          const ws = socketRef.current;
+          socketRef.current = null;
+          if (ws) {
+            try {
+              ws.close(4002, 'Kicked by host');
+            } catch {}
+          }
+          setIsConnected(false);
+          setIsConnecting(false);
+          setGameState(null);
+          setMyPlayerId(null);
+          setVoicePeers([]);
+          setKickedMessage(msg.message);
         } else if (msg.type === 'error') {
           setErrorMessage(msg.message);
           addToast(msg.message, 'error');
@@ -313,6 +341,10 @@ export function useGameSocket(roomCode: string | null) {
 
   const clearTakenOver = useCallback(() => {
     setTakenOverMessage(null);
+  }, []);
+
+  const clearKicked = useCallback(() => {
+    setKickedMessage(null);
   }, []);
 
   const rejoinGame = useCallback(() => {
@@ -456,6 +488,7 @@ export function useGameSocket(roomCode: string | null) {
     setVoicePeers([]);
     setNameConflict(null);
     setTakenOverMessage(null);
+    setKickedMessage(null);
   }, [roomCode]);
 
   return {
@@ -468,8 +501,10 @@ export function useGameSocket(roomCode: string | null) {
     voicePeers,
     nameConflict,
     takenOverMessage,
+    kickedMessage,
     clearNameConflict,
     clearTakenOver,
+    clearKicked,
     subscribeVoiceSignal,
     myPlayerId,
     addToast,

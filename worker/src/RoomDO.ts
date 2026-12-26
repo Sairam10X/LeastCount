@@ -116,7 +116,7 @@ export class RoomDO extends DurableObject<Env> {
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const res = this.messageQueue.then(operation);
-    this.messageQueue = res.then(() => {}).catch(() => {});
+    this.messageQueue = res.then(() => { }).catch(() => { });
     return res;
   }
 
@@ -430,7 +430,7 @@ export class RoomDO extends DurableObject<Env> {
           if (att?.playerId === sameNamePlayer.id) {
             try {
               sock.send(rawNotice);
-            } catch {}
+            } catch { }
             this.setAttachment(sock, {
               playerId: '',
               sessionToken: '',
@@ -439,7 +439,7 @@ export class RoomDO extends DurableObject<Env> {
             });
             try {
               sock.close(4001, 'Taken over from another device');
-            } catch {}
+            } catch { }
           }
         }
 
@@ -490,7 +490,7 @@ export class RoomDO extends DurableObject<Env> {
 
     const newPlayerId = `p-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
     const newSessionToken = `tok-${Math.random().toString(36).substring(2)}-${Date.now().toString(36)}`;
-    
+
     // Check if there is already any connected host in the room
     const hasConnectedHost = this.state.players.some((p) => p.isHost && p.connected);
     const shouldBeHost = !hasConnectedHost && !shouldBeSpectator;
@@ -586,35 +586,153 @@ export class RoomDO extends DurableObject<Env> {
     targetPlayerId: string
   ): Promise<void> {
     if (!player.isHost) {
-      this.sendError(ws, 'Only the host can kick players.');
+      this.sendError(ws, 'Only the host can remove players.');
       return;
     }
     if (targetPlayerId === player.id) {
-      this.sendError(ws, 'Host cannot kick themselves.');
+      this.sendError(ws, 'Host cannot remove themselves.');
       return;
     }
 
     const targetIdx = this.state.players.findIndex((p) => p.id === targetPlayerId);
-    if (targetIdx !== -1) {
-      const kicked = this.state.players[targetIdx];
-      this.state.players.splice(targetIdx, 1);
-      delete this.state.hands[targetPlayerId];
-      this.addLog(`${kicked.name} was removed by the host.`, 'system');
+    if (targetIdx === -1) {
+      this.sendError(ws, 'Player not found in room.');
+      return;
+    }
 
-      // Close the kicked player's WebSocket
+    const kicked = this.state.players[targetIdx];
+    const wasSeatedActive = !kicked.isSpectator && !kicked.isEliminated;
+    const wasPlaying = this.state.status === 'playing';
+    const wasTheirTurn = wasPlaying && this.state.currentTurnPlayerId === targetPlayerId;
+
+    // Determine next turn / dealer BEFORE removing the player from the list
+    let nextTurnId: string | null = this.state.currentTurnPlayerId;
+    if (wasTheirTurn) {
+      nextTurnId = getNextTurnPlayerId(this.state.players, targetPlayerId);
+    }
+    if (this.state.dealerPlayerId === targetPlayerId) {
+      const nextDealer = getNextTurnPlayerId(this.state.players, targetPlayerId);
+      this.state.dealerPlayerId = nextDealer !== targetPlayerId ? nextDealer : null;
+    }
+
+    // Clear anyone currently spectating the removed player
+    const clearedWatchers = new Set<string>();
+    for (const p of this.state.players) {
+      if (p.spectatingPlayerId === targetPlayerId) {
+        p.spectatingPlayerId = null;
+        clearedWatchers.add(p.id);
+      }
+    }
+
+    // Return removed player's hand cards back to stock during an active round
+    const kickedHand = this.state.hands[targetPlayerId];
+    if (wasPlaying && Array.isArray(kickedHand) && kickedHand.length > 0) {
+      this.state.stock = shuffleDeck([...this.state.stock, ...kickedHand]);
+    }
+
+    // Remove the player and their hand
+    this.state.players.splice(targetIdx, 1);
+    delete this.state.hands[targetPlayerId];
+    this.lastMessageTimestampByPlayer.delete(targetPlayerId);
+
+    this.addLog(
+      `${kicked.name}${kicked.isSpectator ? ' (spectator)' : ''} was removed by the host.`,
+      'system'
+    );
+
+    // Check remaining active players when removing someone during an active game or round end
+    const remainingActive = this.state.players.filter((p) => !p.isSpectator && !p.isEliminated);
+    const someoneCanRejoin = Boolean(
+      this.state.settings.allowRejoin &&
+        !this.state.settings.singleRoundMode &&
+        this.state.status === 'round_end' &&
+        this.state.players.some((p) => p.isEliminated && !p.isSpectator && !p.hasRejoined)
+    );
+
+    if (
+      wasSeatedActive &&
+      (this.state.status === 'playing' || this.state.status === 'round_end') &&
+      remainingActive.length < 2 &&
+      !someoneCanRejoin
+    ) {
+      this.state.status = 'game_over';
+      this.state.gameWinnerId = remainingActive[0]?.id || null;
+      this.state.currentTurnPlayerId = null;
+      this.state.turnPhase = 'action';
+      this.state.turnStartTime = null;
+      this.state.turnExpiresAt = null;
+      this.state.availablePickupCards = null;
+      if (remainingActive[0]) {
+        this.addLog(
+          `🏆 ${remainingActive[0].name} wins the game as the last remaining player!`,
+          'system'
+        );
+      } else {
+        this.addLog('Game ended — not enough players remaining.', 'system');
+      }
+    } else if (wasTheirTurn) {
+      // Advance cleanly to the next active player's action phase
+      const validNext =
+        nextTurnId && remainingActive.some((p) => p.id === nextTurnId)
+          ? nextTurnId
+          : remainingActive[0]?.id || null;
+      this.state.currentTurnPlayerId = validNext;
+      this.state.turnPhase = 'action';
+      this.state.availablePickupCards = null;
+      this.state.actionSeq++;
+      this.setTurnTimer();
+      const nextPlayer = remainingActive.find((p) => p.id === validNext);
+      if (nextPlayer) {
+        this.addLog(`Turn passed to ${nextPlayer.name}.`, 'system');
+      }
+    }
+
+    // Notify cleared spectators that they can pick another player
+    if (clearedWatchers.size > 0) {
+      const watchNotice: ServerMessage = {
+        type: 'toast',
+        message: `${kicked.name} was removed. You can choose another player to watch.`,
+        variant: 'info',
+      };
+      const rawWatchNotice = JSON.stringify(watchNotice);
       for (const socket of this.ctx.getWebSockets()) {
         const att = this.getAttachment(socket);
-        if (att?.playerId === targetPlayerId) {
-          socket.send(
-            JSON.stringify({ type: 'error', message: 'You have been removed from the room.' })
-          );
-          socket.close(1000, 'Kicked by host');
+        if (att && clearedWatchers.has(att.playerId)) {
+          try {
+            socket.send(rawWatchNotice);
+          } catch { }
         }
       }
-
-      await this.saveState();
-      this.broadcastSync();
     }
+
+    // Clear the kicked player's socket attachment (prevents double-logging & drops them from voice),
+    // send a dedicated `kicked` message (prevents auto-reconnect), and close the socket.
+    const kickedNotice: ServerMessage = {
+      type: 'kicked',
+      message: 'You were removed from the room by the host.',
+    };
+    const rawKickedNotice = JSON.stringify(kickedNotice);
+    for (const socket of this.ctx.getWebSockets()) {
+      const att = this.getAttachment(socket);
+      if (att?.playerId === targetPlayerId) {
+        try {
+          socket.send(rawKickedNotice);
+        } catch { }
+        this.setAttachment(socket, {
+          playerId: '',
+          sessionToken: '',
+          voiceJoined: false,
+          voiceMuted: false,
+        });
+        try {
+          socket.close(4002, 'Kicked by host');
+        } catch { }
+      }
+    }
+
+    await this.saveState();
+    this.broadcastSync();
+    this.broadcastVoicePeers();
   }
 
   private async handleStartGame(ws: WebSocket, player: PlayerInternal): Promise<void> {
@@ -873,8 +991,8 @@ export class RoomDO extends DurableObject<Env> {
       const matchReason = isDiscardJoker
         ? 'with Joker (Wild Level Match)'
         : isTopJoker
-        ? 'on Joker (Wild Level Match)'
-        : `matching rank ${topCardBefore?.rank}`;
+          ? 'on Joker (Wild Level Match)'
+          : `matching rank ${topCardBefore?.rank}`;
 
       this.addLog(
         `⚡ SAME LEVEL MATCH! ${player.name} discarded [${cardNames}] ${matchReason} — No card picked! Turn complete.`
@@ -1380,7 +1498,7 @@ export class RoomDO extends DurableObject<Env> {
     const personalized = getPersonalizedState(this.state, player.id);
     try {
       ws.send(JSON.stringify({ type: 'sync', state: personalized }));
-    } catch {}
+    } catch { }
   }
 
   private async handleToggleAllowSpectate(
@@ -1418,7 +1536,7 @@ export class RoomDO extends DurableObject<Env> {
           if (att && kickedWatchers.has(att.playerId)) {
             try {
               sock.send(raw);
-            } catch {}
+            } catch { }
           }
         }
       }
@@ -1458,7 +1576,7 @@ export class RoomDO extends DurableObject<Env> {
     this.broadcastVoicePeers();
     try {
       ws.close(1000, 'Left room');
-    } catch {}
+    } catch { }
   }
 
   // --- WebRTC Voice Signaling (stored on WebSocket attachments for hibernation safety) ---
@@ -1518,7 +1636,7 @@ export class RoomDO extends DurableObject<Env> {
       if (att && att.playerId === targetPlayerId && att.voiceJoined) {
         try {
           sock.send(raw);
-        } catch {}
+        } catch { }
       }
     }
   }
@@ -1578,7 +1696,7 @@ export class RoomDO extends DurableObject<Env> {
     const errorMsg: ServerMessage = { type: 'error', message, code };
     try {
       ws.send(JSON.stringify(errorMsg));
-    } catch {}
+    } catch { }
   }
 
   private getAttachment(ws: WebSocket): WebSocketAttachment | null {
@@ -1592,6 +1710,6 @@ export class RoomDO extends DurableObject<Env> {
   private setAttachment(ws: WebSocket, att: WebSocketAttachment): void {
     try {
       ws.serializeAttachment(att);
-    } catch {}
+    } catch { }
   }
 }

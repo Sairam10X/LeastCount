@@ -61,7 +61,68 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
     }
   }, [roundResults, isGameOver]);
 
-  if (!roundResults) return null;
+  if (!roundResults) {
+    if (!isGameOver) return null;
+    const lastStanding = players.find((p) => p.id === gameWinnerId) || null;
+    const remainingSeated = players.filter((p) => !p.isSpectator);
+    return (
+      <div className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-3 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in">
+        <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
+            <Trophy className="w-6 h-6 text-amber-400" />
+            <h2 className="text-lg sm:text-xl font-black text-white">MATCH OVER</h2>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-center space-y-1">
+            {lastStanding ? (
+              <>
+                <div className="text-base font-black text-amber-300">
+                  👑 {lastStanding.name} Wins!
+                </div>
+                <p className="text-xs text-slate-300">
+                  Last remaining player in the game.
+                </p>
+              </>
+            ) : (
+              <div className="text-sm font-bold text-slate-200">
+                Game ended — not enough players remaining.
+              </div>
+            )}
+          </div>
+
+          {remainingSeated.length > 0 && (
+            <div className="space-y-2">
+              {remainingSeated.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-xs"
+                >
+                  <span className="font-bold text-white">{p.name}</span>
+                  <span className="font-mono font-bold text-amber-400">{p.score} pts</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="border-t border-slate-800 pt-3 flex items-center justify-between">
+            <span className="text-xs text-slate-400">
+              {isHost ? 'Return to lobby to start a new game.' : 'Waiting for host to return to lobby...'}
+            </span>
+            {isHost && (
+              <button
+                type="button"
+                onClick={onRestartGame}
+                className="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-lg shadow-lg transition active:scale-95 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Back to Lobby</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const callerResult = roundResults.playerResults.find(
     (p) => p.playerId === roundResults.callerId

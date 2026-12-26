@@ -1,6 +1,6 @@
 import React from 'react';
 import { PlayerPublic } from 'shared';
-import { Eye, EyeOff, Mic, MicOff } from 'lucide-react';
+import { Eye, EyeOff, Mic, MicOff, UserX } from 'lucide-react';
 
 interface OpponentViewProps {
   player: PlayerPublic;
@@ -14,6 +14,8 @@ interface OpponentViewProps {
   isInVoice?: boolean;
   isVoiceMuted?: boolean;
   isSpeaking?: boolean;
+  canKick?: boolean;
+  onKick?: () => void;
   onSpectate?: () => void;
 }
 
@@ -29,6 +31,8 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   isInVoice = false,
   isVoiceMuted = false,
   isSpeaking = false,
+  canKick = false,
+  onKick,
   onSpectate,
 }) => {
   const isSpectateBlocked = player.allowSpectate === false;
@@ -47,7 +51,7 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
           ? `Tap to watch ${player.name}'s hand (1 player per round)`
           : undefined
       }
-      className={`relative flex items-center space-x-2 px-2.5 py-1.5 rounded-xl transition-all duration-300 flex-shrink-0 ${
+      className={`relative flex items-center space-x-2 ${canKick && !player.isHost ? 'pr-7' : 'pr-2.5'} pl-2.5 py-1.5 rounded-xl transition-all duration-300 flex-shrink-0 ${
         isSpeaking
           ? 'bg-emerald-950/70 ring-2 ring-emerald-400 shadow-lg shadow-emerald-500/40'
           : isBeingSpectated
@@ -59,6 +63,21 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
         isClickableForSpectate ? 'cursor-pointer hover:ring-2 hover:ring-indigo-400/80 active:scale-95' : ''
       }`}
     >
+      {/* Host-only Remove Player button */}
+      {canKick && !player.isHost && onKick && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onKick();
+          }}
+          title={`Remove ${player.name} from game`}
+          aria-label={`Remove ${player.name}`}
+          className="absolute top-1 right-1 z-10 p-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-950/80 border border-transparent hover:border-rose-500/50 transition active:scale-90 cursor-pointer"
+        >
+          <UserX className="w-3 h-3" />
+        </button>
+      )}
       {/* Speech / Message Bubble - Displayed inwards towards the table (below opponent avatar) */}
       {chatMessage && (
         <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-[70] max-w-[200px] bg-white text-slate-950 font-bold text-xs px-3 py-1 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">

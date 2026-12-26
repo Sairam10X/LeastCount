@@ -254,5 +254,6 @@ export type ServerMessage =
   | { type: 'voice_signal'; fromPlayerId: string; signal: VoiceSignal }
   | { type: 'name_conflict'; playerName: string; existingPlayerId: string; isExistingConnected: boolean }
   | { type: 'session_taken_over'; message: string }
+  | { type: 'kicked'; message: string }
   | { type: 'pong' };
 

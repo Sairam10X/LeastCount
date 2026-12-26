@@ -32,9 +32,12 @@ import {
   RotateCw,
   ScrollText,
   Sun,
+  UserX,
+  Users,
   Volume2,
   VolumeX,
   WifiOff,
+  X,
 } from 'lucide-react';
 
 export function App() {
@@ -78,6 +81,12 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [showHowToPlay, setShowHowToPlay] = useState<boolean>(false);
   const [showActivityLog, setShowActivityLog] = useState<boolean>(false);
+  const [showManagePlayers, setShowManagePlayers] = useState<boolean>(false);
+  const [confirmKickPlayer, setConfirmKickPlayer] = useState<{
+    id: string;
+    name: string;
+    isSpectator: boolean;
+  } | null>(null);
   const [showNavMenu, setShowNavMenu] = useState<boolean>(false);
   const navMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
@@ -145,7 +154,7 @@ export function App() {
         if (screen.orientation && 'unlock' in screen.orientation) {
           (screen.orientation as any).unlock();
         }
-      } catch {}
+      } catch { }
       setIsLandscapeMode(false);
     }
   };
@@ -181,8 +190,10 @@ export function App() {
     voicePeers,
     nameConflict,
     takenOverMessage,
+    kickedMessage,
     clearNameConflict,
     clearTakenOver,
+    clearKicked,
     subscribeVoiceSignal,
     rejoinGame,
     addToast,
@@ -234,8 +245,8 @@ export function App() {
   useEffect(() => {
     const isMyTurnAction = Boolean(
       gameState?.isMyTurn &&
-        gameState.status === 'playing' &&
-        gameState.turnPhase === 'action'
+      gameState.status === 'playing' &&
+      gameState.turnPhase === 'action'
     );
     if (isMyTurnAction && !wasMyTurnRef.current) {
       sound.playTurnAlert();
@@ -376,11 +387,9 @@ export function App() {
 
   return (
     <div
-      className={`safe-area-root h-[100dvh] max-h-[100dvh] w-full max-w-full flex flex-col overflow-hidden transition-colors duration-300 ${
-        isLandscapeMode && isMobilePortrait ? 'mobile-landscape-active' : ''
-      } ${
-        theme === 'dark' ? 'table-felt text-slate-100' : 'table-felt-light text-slate-900'
-      }`}
+      className={`safe-area-root h-[100dvh] max-h-[100dvh] w-full max-w-full flex flex-col overflow-hidden transition-colors duration-300 ${isLandscapeMode && isMobilePortrait ? 'mobile-landscape-active' : ''
+        } ${theme === 'dark' ? 'table-felt text-slate-100' : 'table-felt-light text-slate-900'
+        }`}
     >
       {/* HEADER NAVBAR */}
       <header className="relative z-50 w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 flex-shrink-0">
@@ -435,21 +444,20 @@ export function App() {
                 }
               }}
               disabled={voice.isVoiceBusy || !isConnected}
-              className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                voice.isInVoice
+              className={`p-1.5 rounded-lg border transition cursor-pointer ${voice.isInVoice
                   ? voice.isMuted
                     ? 'bg-rose-950/80 hover:bg-rose-900 text-rose-300 border-rose-500/60'
                     : voice.speakingPlayerIds.includes(myPlayerId || '')
-                    ? 'bg-emerald-600 text-white border-emerald-300 ring-2 ring-emerald-400/60'
-                    : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/60'
+                      ? 'bg-emerald-600 text-white border-emerald-300 ring-2 ring-emerald-400/60'
+                      : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/60'
                   : 'bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700'
-              }`}
+                }`}
               title={
                 !voice.isInVoice
                   ? 'Join Voice Chat'
                   : voice.isMuted
-                  ? 'Unmute Microphone'
-                  : 'Mute Microphone'
+                    ? 'Unmute Microphone'
+                    : 'Mute Microphone'
               }
             >
               {voice.isInVoice && voice.isMuted ? (
@@ -461,246 +469,264 @@ export function App() {
           )}
 
           <div className="relative flex-shrink-0" ref={navMenuRef}>
-          <button
-            type="button"
-            onClick={() => setShowNavMenu((prev) => !prev)}
-            className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-              showNavMenu
-                ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
-                : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
-            }`}
-            aria-expanded={showNavMenu}
-            aria-haspopup="menu"
-            title="Game options & menu"
-          >
-            <Menu className="w-4 h-4" />
-            <span className="hidden sm:inline">Menu</span>
-            {sound.muted && (
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" title="Sound muted" />
-            )}
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${showNavMenu ? 'rotate-180' : ''}`} />
-          </button>
-
-          {showNavMenu && (
-            <div
-              role="menu"
-              className="absolute right-0 top-full mt-1.5 w-52 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+            <button
+              type="button"
+              onClick={() => setShowNavMenu((prev) => !prev)}
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${showNavMenu
+                  ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
+                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`}
+              aria-expanded={showNavMenu}
+              aria-haspopup="menu"
+              title="Game options & menu"
             >
-              {/* Voice Chat Controls */}
-              {roomCode && (
-                <>
-                  {!voice.isInVoice ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        voice.joinVoice();
-                        setShowNavMenu(false);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
-                    >
-                      <span className="flex items-center space-x-2.5">
-                        <Mic className="w-4 h-4 text-emerald-400" />
-                        <span>Join Voice Chat</span>
-                      </span>
-                      {voicePeers.length > 0 && (
-                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.5 rounded">
-                          {voicePeers.length} live
-                        </span>
-                      )}
-                    </button>
-                  ) : (
-                    <>
+              <Menu className="w-4 h-4" />
+              <span className="hidden sm:inline">Menu</span>
+              {sound.muted && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" title="Sound muted" />
+              )}
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${showNavMenu ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showNavMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-1.5 w-52 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+              >
+                {/* Voice Chat Controls */}
+                {roomCode && (
+                  <>
+                    {!voice.isInVoice ? (
                       <button
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                          voice.toggleMute();
+                          voice.joinVoice();
                           setShowNavMenu(false);
                         }}
                         className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
                       >
                         <span className="flex items-center space-x-2.5">
-                          {voice.isMuted ? (
-                            <MicOff className="w-4 h-4 text-rose-400" />
-                          ) : (
-                            <Mic className="w-4 h-4 text-emerald-400" />
-                          )}
-                          <span>{voice.isMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
+                          <Mic className="w-4 h-4 text-emerald-400" />
+                          <span>Join Voice Chat</span>
                         </span>
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                            voice.isMuted
-                              ? 'text-rose-300 bg-rose-500/20'
-                              : 'text-emerald-300 bg-emerald-500/20'
-                          }`}
+                        {voicePeers.length > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.5 rounded">
+                            {voicePeers.length} live
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            voice.toggleMute();
+                            setShowNavMenu(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
                         >
-                          {voice.isMuted ? 'MUTED' : 'LIVE'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          voice.leaveVoice();
-                          setShowNavMenu(false);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-950/50 flex items-center space-x-2.5 transition cursor-pointer"
-                      >
-                        <PhoneOff className="w-4 h-4" />
-                        <span>Leave Voice Chat</span>
-                      </button>
-                    </>
-                  )}
-                  <div className="my-1 border-t border-slate-800" />
-                </>
-              )}
-
-              {/* Landscape Toggle */}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  toggleLandscapeMode();
-                  setShowNavMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
-              >
-                <span className="flex items-center space-x-2.5">
-                  <RotateCw className={`w-4 h-4 ${isLandscapeMode ? 'text-emerald-400' : 'text-slate-400'}`} />
-                  <span>{isLandscapeMode ? 'Exit Landscape' : 'Landscape Mode'}</span>
-                </span>
-                {isLandscapeMode && (
-                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/20 px-1.5 py-0.5 rounded">
-                    ON
-                  </span>
+                          <span className="flex items-center space-x-2.5">
+                            {voice.isMuted ? (
+                              <MicOff className="w-4 h-4 text-rose-400" />
+                            ) : (
+                              <Mic className="w-4 h-4 text-emerald-400" />
+                            )}
+                            <span>{voice.isMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${voice.isMuted
+                                ? 'text-rose-300 bg-rose-500/20'
+                                : 'text-emerald-300 bg-emerald-500/20'
+                              }`}
+                          >
+                            {voice.isMuted ? 'MUTED' : 'LIVE'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            voice.leaveVoice();
+                            setShowNavMenu(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-950/50 flex items-center space-x-2.5 transition cursor-pointer"
+                        >
+                          <PhoneOff className="w-4 h-4" />
+                          <span>Leave Voice Chat</span>
+                        </button>
+                      </>
+                    )}
+                    <div className="my-1 border-t border-slate-800" />
+                  </>
                 )}
-              </button>
 
-              {/* Sound Toggle */}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  sound.toggleMute();
-                  setShowNavMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
-              >
-                <span className="flex items-center space-x-2.5">
-                  {sound.muted ? (
-                    <VolumeX className="w-4 h-4 text-rose-400" />
-                  ) : (
-                    <Volume2 className="w-4 h-4 text-emerald-400" />
-                  )}
-                  <span>{sound.muted ? 'Unmute Sound' : 'Mute Sound'}</span>
-                </span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${sound.muted ? 'text-rose-300 bg-rose-500/20' : 'text-emerald-300 bg-emerald-500/20'}`}>
-                  {sound.muted ? 'OFF' : 'ON'}
-                </span>
-              </button>
-
-              {/* Theme Toggle */}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setTheme(theme === 'dark' ? 'light' : 'dark');
-                  setShowNavMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
-              >
-                <span className="flex items-center space-x-2.5">
-                  {theme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-amber-400" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-indigo-400" />
-                  )}
-                  <span>{theme === 'dark' ? 'Light Table' : 'Dark Table'}</span>
-                </span>
-              </button>
-
-              {/* Allow Spectating Toggle (for seated/active players) */}
-              {gameState && !gameState.isSpectator && !gameState.isEliminated && (
+                {/* Landscape Toggle */}
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    toggleAllowSpectate(!gameState.allowSpectate);
+                    toggleLandscapeMode();
                     setShowNavMenu(false);
                   }}
                   className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
                 >
                   <span className="flex items-center space-x-2.5">
-                    {gameState.allowSpectate ? (
-                      <Eye className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <EyeOff className="w-4 h-4 text-amber-400" />
-                    )}
-                    <span>{gameState.allowSpectate ? 'Allow Spectating' : 'Spectating Blocked'}</span>
+                    <RotateCw className={`w-4 h-4 ${isLandscapeMode ? 'text-emerald-400' : 'text-slate-400'}`} />
+                    <span>{isLandscapeMode ? 'Exit Landscape' : 'Landscape Mode'}</span>
                   </span>
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      gameState.allowSpectate
-                        ? 'text-emerald-300 bg-emerald-500/20'
-                        : 'text-amber-300 bg-amber-500/20'
-                    }`}
-                  >
-                    {gameState.allowSpectate ? 'ON' : 'OFF'}
-                  </span>
+                  {isLandscapeMode && (
+                    <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/20 px-1.5 py-0.5 rounded">
+                      ON
+                    </span>
+                  )}
                 </button>
-              )}
 
-              {/* Rules */}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setShowHowToPlay(true);
-                  setShowNavMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4 text-indigo-400" />
-                <span>Game Rules</span>
-              </button>
-
-              {/* Activity Log */}
-              {roomCode && (
+                {/* Sound Toggle */}
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setShowActivityLog(true);
+                    sound.toggleMute();
                     setShowNavMenu(false);
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
                 >
-                  <ScrollText className="w-4 h-4 text-sky-400" />
-                  <span>Activity Log</span>
+                  <span className="flex items-center space-x-2.5">
+                    {sound.muted ? (
+                      <VolumeX className="w-4 h-4 text-rose-400" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-emerald-400" />
+                    )}
+                    <span>{sound.muted ? 'Unmute Sound' : 'Mute Sound'}</span>
+                  </span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${sound.muted ? 'text-rose-300 bg-rose-500/20' : 'text-emerald-300 bg-emerald-500/20'}`}>
+                    {sound.muted ? 'OFF' : 'ON'}
+                  </span>
                 </button>
-              )}
 
-              {/* Leave Room */}
-              {roomCode && (
-                <>
-                  <div className="my-1 border-t border-slate-800" />
+                {/* Theme Toggle */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTheme(theme === 'dark' ? 'light' : 'dark');
+                    setShowNavMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center space-x-2.5">
+                    {theme === 'dark' ? (
+                      <Sun className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-indigo-400" />
+                    )}
+                    <span>{theme === 'dark' ? 'Light Table' : 'Dark Table'}</span>
+                  </span>
+                </button>
+
+                {/* Allow Spectating Toggle (for seated/active players) */}
+                {gameState && !gameState.isSpectator && !gameState.isEliminated && (
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
+                      toggleAllowSpectate(!gameState.allowSpectate);
                       setShowNavMenu(false);
-                      handleLeaveRoom();
                     }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-400 hover:bg-rose-950/60 flex items-center space-x-2.5 transition cursor-pointer"
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>Leave Room</span>
+                    <span className="flex items-center space-x-2.5">
+                      {gameState.allowSpectate ? (
+                        <Eye className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <EyeOff className="w-4 h-4 text-amber-400" />
+                      )}
+                      <span>{gameState.allowSpectate ? 'Allow Spectating' : 'Spectating Blocked'}</span>
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${gameState.allowSpectate
+                          ? 'text-emerald-300 bg-emerald-500/20'
+                          : 'text-amber-300 bg-amber-500/20'
+                        }`}
+                    >
+                      {gameState.allowSpectate ? 'ON' : 'OFF'}
+                    </span>
                   </button>
-                </>
-              )}
-            </div>
-          )}
+                )}
+
+                {/* Rules */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowHowToPlay(true);
+                    setShowNavMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4 text-indigo-400" />
+                  <span>Game Rules</span>
+                </button>
+
+                {/* Manage Players (Host-only) */}
+                {roomCode && gameState?.isHost && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowManagePlayers(true);
+                      setShowNavMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                  >
+                    <span className="flex items-center space-x-2.5">
+                      <Users className="w-4 h-4 text-amber-400" />
+                      <span>Manage Players</span>
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">
+                      {gameState.players.length}
+                    </span>
+                  </button>
+                )}
+
+                {/* Activity Log */}
+                {roomCode && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowActivityLog(true);
+                      setShowNavMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                  >
+                    <ScrollText className="w-4 h-4 text-sky-400" />
+                    <span>Activity Log</span>
+                  </button>
+                )}
+
+                {/* Leave Room */}
+                {roomCode && (
+                  <>
+                    <div className="my-1 border-t border-slate-800" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowNavMenu(false);
+                        handleLeaveRoom();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-400 hover:bg-rose-950/60 flex items-center space-x-2.5 transition cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Leave Room</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -722,13 +748,12 @@ export function App() {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold max-w-full sm:max-w-sm border backdrop-blur animate-in slide-in-from-top-2 ${
-              toast.variant === 'error'
+            className={`pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold max-w-full sm:max-w-sm border backdrop-blur animate-in slide-in-from-top-2 ${toast.variant === 'error'
                 ? 'bg-rose-950/90 border-rose-500 text-rose-200'
                 : toast.variant === 'success'
-                ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
-                : 'bg-slate-900/90 border-slate-600 text-slate-100'
-            }`}
+                  ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
+                  : 'bg-slate-900/90 border-slate-600 text-slate-100'
+              }`}
           >
             {toast.message}
           </div>
@@ -816,6 +841,30 @@ export function App() {
                   </label>
                 </div>
               </div>
+            </div>
+          </div>
+        ) : kickedMessage ? (
+          /* Removed by Host Screen */
+          <div className="flex-1 flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900/95 border border-rose-500/50 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center">
+                <UserX className="w-6 h-6 text-rose-400" />
+              </div>
+              <h3 className="text-lg font-black text-white">Removed from Room</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">{kickedMessage}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  voice.leaveVoice();
+                  clearKicked();
+                  setRoomCode(null);
+                  setNeedsJoinPrompt(false);
+                  setHasSubmittedJoin(false);
+                }}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition cursor-pointer"
+              >
+                Back to Home
+              </button>
             </div>
           </div>
         ) : takenOverMessage ? (
@@ -1013,6 +1062,14 @@ export function App() {
                       isInVoice={Boolean(vp)}
                       isVoiceMuted={Boolean(vp?.muted)}
                       isSpeaking={voice.speakingPlayerIds.includes(opp.id)}
+                      canKick={gameState.isHost && !opp.isHost}
+                      onKick={() =>
+                        setConfirmKickPlayer({
+                          id: opp.id,
+                          name: opp.name,
+                          isSpectator: opp.isSpectator,
+                        })
+                      }
                       onSpectate={() => {
                         if (!gameState.spectatingPlayerId) {
                           spectatePlayer(opp.id);
@@ -1035,13 +1092,12 @@ export function App() {
                     return (
                       <span
                         key={spec.id}
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full border whitespace-nowrap ${
-                          isSpeaking
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full border whitespace-nowrap ${isSpeaking
                             ? 'bg-emerald-900/80 text-emerald-200 border-emerald-400 ring-1 ring-emerald-400'
                             : spec.id === gameState.myId
-                            ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
-                            : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
-                        }`}
+                              ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
+                              : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                          }`}
                       >
                         {vp && (
                           vp.muted
@@ -1178,6 +1234,160 @@ export function App() {
         onClose={() => setShowActivityLog(false)}
         logs={gameState?.activityLog || []}
       />
+
+      {/* Host Manage Players Modal */}
+      {showManagePlayers && gameState && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 bg-black/75 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-5 flex flex-col max-h-[85dvh]">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+              <div className="flex items-center space-x-2">
+                <Users className="w-5 h-5 text-amber-400" />
+                <h3 className="font-black text-base text-white">
+                  Manage Players ({gameState.players.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManagePlayers(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {gameState.players.map((p) => {
+                const isMe = p.id === gameState.myId;
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border ${
+                      isMe
+                        ? 'bg-indigo-950/40 border-indigo-500/40'
+                        : 'bg-slate-800/70 border-slate-700/60'
+                    }`}
+                  >
+                    <div className="min-w-0 flex flex-col">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                            p.connected ? 'bg-emerald-400' : 'bg-red-500'
+                          }`}
+                        />
+                        <span className="font-bold text-sm text-white truncate max-w-[150px]">
+                          {p.name} {isMe && '(You)'}
+                        </span>
+                        {p.isHost && (
+                          <span className="text-[9px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded">
+                            HOST
+                          </span>
+                        )}
+                        {p.isSpectator && (
+                          <span className="text-[9px] font-bold bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded">
+                            Spectator
+                          </span>
+                        )}
+                        {p.isEliminated && (
+                          <span className="text-[9px] font-black bg-red-600/80 text-white px-1.5 py-0.5 rounded">
+                            OUT
+                          </span>
+                        )}
+                        {!p.connected && (
+                          <span className="text-[9px] font-bold bg-rose-950 text-rose-300 border border-rose-500/40 px-1.5 py-0.5 rounded">
+                            Offline
+                          </span>
+                        )}
+                      </div>
+                      {!p.isSpectator && (
+                        <span className="text-[11px] text-slate-400 mt-0.5">
+                          Score: <strong className="text-amber-400 font-mono">{p.score} pts</strong>
+                          {gameState.status === 'playing' && !p.isEliminated && (
+                            <span className="ml-2">Cards: {p.cardCount}</span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    {gameState.isHost && !p.isHost && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmKickPlayer({
+                            id: p.id,
+                            name: p.name,
+                            isSpectator: p.isSpectator,
+                          })
+                        }
+                        className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/50 text-xs font-bold transition active:scale-95 cursor-pointer flex-shrink-0"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Remove Player Modal */}
+      {confirmKickPlayer && gameState && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-sm bg-slate-900 border border-rose-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center flex-shrink-0">
+                <UserX className="w-5 h-5 text-rose-400" />
+              </div>
+              <div>
+                <h4 className="text-base font-black text-white">
+                  Remove {confirmKickPlayer.name}?
+                </h4>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  {confirmKickPlayer.isSpectator
+                    ? 'They will be disconnected from watching this room.'
+                    : gameState.status === 'playing'
+                    ? 'Their cards will return to the deck and play will continue with the remaining players.'
+                    : 'They will be removed from the game room.'}
+                </p>
+                {!confirmKickPlayer.isSpectator &&
+                  (gameState.status === 'playing' || gameState.status === 'round_end') &&
+                  gameState.players.filter(
+                    (p) => !p.isSpectator && !p.isEliminated && p.id !== confirmKickPlayer.id
+                  ).length < 2 && (
+                    <p className="text-[11px] font-semibold text-amber-300 mt-1.5">
+                      Fewer than 2 active players will remain, so the match will end.
+                    </p>
+                  )}
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmKickPlayer(null)}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  kickPlayer(confirmKickPlayer.id);
+                  setConfirmKickPlayer(null);
+                  if (gameState.players.length <= 2) {
+                    setShowManagePlayers(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow transition active:scale-95 cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
