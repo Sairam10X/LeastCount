@@ -59,8 +59,12 @@ export class RoomDO extends DurableObject<Env> {
       if (this.state.lastAction === undefined) {
         this.state.lastAction = null;
       }
-      // Remove any stale disconnected spectators from older state
-      this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
+      // Remove any stale disconnected spectators (and disconnected players in lobby)
+      if (this.state.status === 'lobby') {
+        this.state.players = this.state.players.filter((p) => p.connected);
+      } else {
+        this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
+      }
       this.ensureHostAssigned();
     } else {
       this.state = {
@@ -176,11 +180,17 @@ export class RoomDO extends DurableObject<Env> {
       const playerIdx = this.state.players.findIndex((p) => p.id === attachment.playerId);
       if (playerIdx !== -1) {
         const player = this.state.players[playerIdx];
-        if (player.isSpectator) {
-          // Spectators hold no seat or score — remove them completely on disconnect
+        if (player.isSpectator || this.state.status === 'lobby') {
+          // Spectators and lobby players hold no active game seat — remove immediately on leave/disconnect
           this.state.players.splice(playerIdx, 1);
           delete this.state.hands[player.id];
-          this.addLog(`${player.name} (spectator) left the room.`, 'system');
+          this.addLog(
+            `${player.name}${player.isSpectator ? ' (spectator)' : ''} left the room.`,
+            'system'
+          );
+          if (player.isHost) {
+            this.ensureHostAssigned();
+          }
         } else {
           player.connected = false;
           this.addLog(`${player.name} disconnected.`, 'system');
@@ -381,8 +391,12 @@ export class RoomDO extends DurableObject<Env> {
       }
     }
 
-    // Prune any stale disconnected spectators before adding a new participant
-    this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
+    // Prune any stale disconnected spectators (and disconnected players while in lobby)
+    if (this.state.status === 'lobby') {
+      this.state.players = this.state.players.filter((p) => p.connected);
+    } else {
+      this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
+    }
 
     // New player or spectator joining
     const isGameInProgress = this.state.status !== 'lobby';
@@ -525,9 +539,14 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    // Drop any disconnected lobby players so ghosts are never dealt into the game
+    this.state.players = this.state.players.filter((p) => p.connected);
+
     const activePlayers = this.state.players.filter((p) => !p.isSpectator);
     if (activePlayers.length < 2) {
-      this.sendError(ws, 'At least 2 players are required to start the game.');
+      this.sendError(ws, 'At least 2 connected players are required to start the game.');
+      await this.saveState();
+      this.broadcastSync();
       return;
     }
 
@@ -587,12 +606,15 @@ export class RoomDO extends DurableObject<Env> {
     this.state.turnPhase = 'action';
     this.state.turnExpiresAt = null;
 
+    // Drop any players/spectators who disconnected before returning to lobby
+    this.state.players = this.state.players.filter((p) => p.connected);
     for (const p of this.state.players) {
       p.score = 0;
       p.roundScores = [];
       p.isEliminated = false;
       p.spectatingPlayerId = null;
     }
+    this.ensureHostAssigned();
 
     this.addLog('Game restarted by host. Back in lobby.', 'system');
     await this.saveState();

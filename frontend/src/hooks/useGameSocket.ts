@@ -189,7 +189,7 @@ export function useGameSocket(roomCode: string | null) {
     };
 
     ws.onclose = () => {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || socketRef.current !== ws) return;
       setIsConnected(false);
       setIsConnecting(false);
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
@@ -364,16 +364,31 @@ export function useGameSocket(roomCode: string | null) {
   );
 
   const leaveRoom = useCallback(() => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({ type: 'leave_room' }));
+    const ws = socketRef.current;
+    socketRef.current = null;
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    if (pingIntervalRef.current) {
+      clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
+    }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'leave_room' }));
     }
     if (roomCode) {
       clearStoredSession(roomCode);
     }
-    if (socketRef.current) {
-      socketRef.current.close();
-      socketRef.current = null;
+    if (ws) {
+      window.setTimeout(() => {
+        try {
+          ws.close(1000, 'Left room');
+        } catch {}
+      }, 50);
     }
+    setIsConnected(false);
+    setIsConnecting(false);
     setGameState(null);
     setMyPlayerId(null);
     setChatBubbles({});
