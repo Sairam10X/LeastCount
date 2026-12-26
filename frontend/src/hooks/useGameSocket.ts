@@ -38,12 +38,19 @@ export function useGameSocket(roomCode: string | null) {
   const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
   const [chatBubbles, setChatBubbles] = useState<Record<string, ChatBubble>>({});
   const [voicePeers, setVoicePeers] = useState<VoicePeerState[]>([]);
-  const [incomingVoiceSignal, setIncomingVoiceSignal] = useState<{
-    fromPlayerId: string;
-    signal: VoiceSignal;
-    nonce: number;
-  } | null>(null);
-  const signalNonceRef = useRef<number>(1);
+  const voiceSignalListenersRef = useRef<
+    Set<(fromPlayerId: string, signal: VoiceSignal) => void>
+  >(new Set());
+
+  const subscribeVoiceSignal = useCallback(
+    (listener: (fromPlayerId: string, signal: VoiceSignal) => void) => {
+      voiceSignalListenersRef.current.add(listener);
+      return () => {
+        voiceSignalListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
 
   const socketRef = useRef<WebSocket | null>(null);
   const pingIntervalRef = useRef<number | null>(null);
@@ -158,11 +165,12 @@ export function useGameSocket(roomCode: string | null) {
         } else if (msg.type === 'voice_peers') {
           setVoicePeers(msg.peers);
         } else if (msg.type === 'voice_signal') {
-          setIncomingVoiceSignal({
-            fromPlayerId: msg.fromPlayerId,
-            signal: msg.signal,
-            nonce: signalNonceRef.current++,
-          });
+          // Dispatch imperatively so React batching never drops rapid offer/answer/ICE bursts
+          for (const listener of voiceSignalListenersRef.current) {
+            try {
+              listener(msg.fromPlayerId, msg.signal);
+            } catch {}
+          }
         } else if (msg.type === 'chat_bubble') {
           setChatBubbles((prev) => ({
             ...prev,
@@ -393,7 +401,6 @@ export function useGameSocket(roomCode: string | null) {
     setMyPlayerId(null);
     setChatBubbles({});
     setVoicePeers([]);
-    setIncomingVoiceSignal(null);
   }, [roomCode]);
 
   return {
@@ -404,7 +411,7 @@ export function useGameSocket(roomCode: string | null) {
     toasts,
     chatBubbles,
     voicePeers,
-    incomingVoiceSignal,
+    subscribeVoiceSignal,
     myPlayerId,
     addToast,
     join,

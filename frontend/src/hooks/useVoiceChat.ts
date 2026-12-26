@@ -1,21 +1,49 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { VoicePeerState, VoiceSignal } from 'shared';
 
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.cloudflare.com:3478' },
-  { urls: 'stun:stun.l.google.com:19302' },
-];
+function getIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ];
 
-const SPEAKING_THRESHOLD = 18; // RMS/average frequency threshold (0..255)
+  // Optional TURN relay via env vars for strict carrier/symmetric NATs
+  const turnUrlsRaw = import.meta.env.VITE_TURN_URLS as string | undefined;
+  const turnUsername = import.meta.env.VITE_TURN_USERNAME as string | undefined;
+  const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined;
+
+  if (turnUrlsRaw && turnUrlsRaw.trim()) {
+    const urls = turnUrlsRaw
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (urls.length > 0) {
+      servers.push({
+        urls,
+        ...(turnUsername ? { username: turnUsername } : {}),
+        ...(turnCredential ? { credential: turnCredential } : {}),
+      });
+    }
+  }
+
+  return servers;
+}
+
+const SPEAKING_THRESHOLD = 18; // Average frequency bin level (0..255)
+const ICE_RESTART_DELAY_MS = 3000;
 
 interface UseVoiceChatOptions {
   myPlayerId: string | null;
+  isSocketConnected: boolean;
   voicePeers: VoicePeerState[];
+  subscribeVoiceSignal: (
+    listener: (fromPlayerId: string, signal: VoiceSignal) => void
+  ) => () => void;
   sendVoiceJoin: () => void;
   sendVoiceLeave: () => void;
   sendVoiceMute: (muted: boolean) => void;
   sendVoiceSignal: (targetPlayerId: string, signal: VoiceSignal) => void;
-  incomingSignal: { fromPlayerId: string; signal: VoiceSignal; nonce: number } | null;
   onToast?: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -27,12 +55,13 @@ interface AnalyserEntry {
 
 export function useVoiceChat({
   myPlayerId,
+  isSocketConnected,
   voicePeers,
+  subscribeVoiceSignal,
   sendVoiceJoin,
   sendVoiceLeave,
   sendVoiceMute,
   sendVoiceSignal,
-  incomingSignal,
   onToast,
 }: UseVoiceChatOptions) {
   const [isInVoice, setIsInVoice] = useState(false);
@@ -47,9 +76,12 @@ export function useVoiceChat({
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const peerQueuesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const restartTimersRef = useRef<Map<string, number>>(new Map());
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analysersRef = useRef<Map<string, AnalyserEntry>>(new Map());
   const speakingTimerRef = useRef<number | null>(null);
+  const prevSocketConnectedRef = useRef<boolean>(isSocketConnected);
 
   useEffect(() => {
     myIdRef.current = myPlayerId;
@@ -93,13 +125,29 @@ export function useVoiceChat({
     [removeAnalyser]
   );
 
+  const enqueuePeerTask = useCallback((peerId: string, task: () => Promise<void>) => {
+    const prev = peerQueuesRef.current.get(peerId) || Promise.resolve();
+    const next = prev.then(task).catch(() => {});
+    peerQueuesRef.current.set(peerId, next);
+  }, []);
+
+  const clearRestartTimer = useCallback((peerId: string) => {
+    const timer = restartTimersRef.current.get(peerId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      restartTimersRef.current.delete(peerId);
+    }
+  }, []);
+
   const closePeerConnection = useCallback(
     (peerId: string) => {
+      clearRestartTimer(peerId);
       const pc = pcsRef.current.get(peerId);
       if (pc) {
         try {
           pc.ontrack = null;
           pc.onicecandidate = null;
+          pc.oniceconnectionstatechange = null;
           pc.onconnectionstatechange = null;
           pc.close();
         } catch {}
@@ -117,9 +165,10 @@ export function useVoiceChat({
       }
 
       pendingIceRef.current.delete(peerId);
+      peerQueuesRef.current.delete(peerId);
       removeAnalyser(peerId);
     },
-    [removeAnalyser]
+    [clearRestartTimer, removeAnalyser]
   );
 
   const cleanupAll = useCallback(() => {
@@ -164,12 +213,33 @@ export function useVoiceChat({
     }
   }, []);
 
+  const initiateOffer = useCallback(
+    (peerId: string, pc: RTCPeerConnection, iceRestart = false) => {
+      enqueuePeerTask(peerId, async () => {
+        if (pcsRef.current.get(peerId) !== pc) return;
+        if (pc.signalingState !== 'stable' && !iceRestart) return;
+        try {
+          const offer = await pc.createOffer({
+            offerToReceiveAudio: true,
+            iceRestart,
+          });
+          if (pcsRef.current.get(peerId) !== pc) return;
+          await pc.setLocalDescription(offer);
+          if (pc.localDescription?.sdp) {
+            sendVoiceSignal(peerId, { kind: 'offer', sdp: pc.localDescription.sdp });
+          }
+        } catch {}
+      });
+    },
+    [enqueuePeerTask, sendVoiceSignal]
+  );
+
   const createPeerConnection = useCallback(
     (peerId: string): RTCPeerConnection => {
       const existing = pcsRef.current.get(peerId);
       if (existing) return existing;
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({ iceServers: getIceServers() });
       pcsRef.current.set(peerId, pc);
 
       // Add local audio tracks
@@ -205,21 +275,89 @@ export function useVoiceChat({
         }
         audioEl.srcObject = remoteStream;
         audioEl.play().catch(() => {
-          // iOS may defer playback until next tap; user gesture on join usually permits it
+          // Will retry on next user gesture via unlock listener below
         });
         attachAnalyser(peerId, remoteStream);
       };
 
+      const scheduleRecovery = () => {
+        const myId = myIdRef.current;
+        if (!myId || myId <= peerId) return; // Only offerer initiates ICE restart
+        clearRestartTimer(peerId);
+        const timer = window.setTimeout(() => {
+          restartTimersRef.current.delete(peerId);
+          if (pcsRef.current.get(peerId) !== pc) return;
+          if (
+            pc.iceConnectionState === 'failed' ||
+            pc.iceConnectionState === 'disconnected' ||
+            pc.connectionState === 'failed'
+          ) {
+            initiateOffer(peerId, pc, true);
+          }
+        }, ICE_RESTART_DELAY_MS);
+        restartTimersRef.current.set(peerId, timer);
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          clearRestartTimer(peerId);
+        } else if (
+          pc.iceConnectionState === 'failed' ||
+          pc.iceConnectionState === 'disconnected'
+        ) {
+          scheduleRecovery();
+        }
+      };
+
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'connected') {
+          clearRestartTimer(peerId);
+        } else if (pc.connectionState === 'failed') {
+          scheduleRecovery();
+        } else if (pc.connectionState === 'closed') {
           closePeerConnection(peerId);
         }
       };
 
       return pc;
     },
-    [attachAnalyser, closePeerConnection, sendVoiceSignal]
+    [attachAnalyser, clearRestartTimer, closePeerConnection, initiateOffer, sendVoiceSignal]
   );
+
+  // Retry audio playback & resume AudioContext on any user gesture (fixes iOS/Chrome autoplay blocks)
+  useEffect(() => {
+    if (!isInVoice) return;
+    const unlockAudio = () => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      for (const audioEl of audioElsRef.current.values()) {
+        if (audioEl.paused && audioEl.srcObject) {
+          audioEl.play().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+    };
+  }, [isInVoice]);
+
+  // Re-register voice presence after a WebSocket reconnect so all peers re-sync
+  useEffect(() => {
+    const justReconnected = !prevSocketConnectedRef.current && isSocketConnected;
+    prevSocketConnectedRef.current = isSocketConnected;
+    if (justReconnected && isInVoiceRef.current) {
+      sendVoiceJoin();
+      if (isMutedRef.current) {
+        sendVoiceMute(true);
+      }
+    }
+  }, [isSocketConnected, sendVoiceJoin, sendVoiceMute]);
 
   // Sync peer connections whenever room voice roster updates
   useEffect(() => {
@@ -236,68 +374,82 @@ export function useVoiceChat({
       }
     }
 
-    // Create connections for new peers; peer with higher ID initiates offer to avoid glare
+    // Ensure every remote peer has a connection; higher ID initiates offer (no glare)
     for (const peerId of remotePeerIds) {
       if (pcsRef.current.has(peerId)) continue;
       const pc = createPeerConnection(peerId);
       if (myPlayerId > peerId) {
-        (async () => {
-          try {
-            const offer = await pc.createOffer({ offerToReceiveAudio: true });
-            await pc.setLocalDescription(offer);
-            if (pc.localDescription?.sdp) {
-              sendVoiceSignal(peerId, { kind: 'offer', sdp: pc.localDescription.sdp });
-            }
-          } catch {}
-        })();
+        initiateOffer(peerId, pc, false);
       }
     }
-  }, [isInVoice, myPlayerId, voicePeers, createPeerConnection, closePeerConnection, sendVoiceSignal]);
+  }, [isInVoice, myPlayerId, voicePeers, createPeerConnection, closePeerConnection, initiateOffer]);
 
-  // Handle incoming WebRTC SDP / ICE signals
+  // Direct imperative subscription to WebRTC signals (zero React batching drops!)
   useEffect(() => {
-    if (!incomingSignal || !isInVoiceRef.current) return;
-    const { fromPlayerId, signal } = incomingSignal;
-    if (!fromPlayerId || fromPlayerId === myIdRef.current) return;
+    const unsubscribe = subscribeVoiceSignal((fromPlayerId, signal) => {
+      if (!isInVoiceRef.current) return;
+      const myId = myIdRef.current;
+      if (!myId || !fromPlayerId || fromPlayerId === myId) return;
 
-    (async () => {
-      try {
-        if (signal.kind === 'offer') {
-          const pc = createPeerConnection(fromPlayerId);
-          await pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
-          await flushPendingIce(fromPlayerId, pc);
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          if (pc.localDescription?.sdp) {
-            sendVoiceSignal(fromPlayerId, { kind: 'answer', sdp: pc.localDescription.sdp });
-          }
-        } else if (signal.kind === 'answer') {
-          const pc = pcsRef.current.get(fromPlayerId);
-          if (!pc) return;
-          if (pc.signalingState === 'have-local-offer') {
-            await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+      enqueuePeerTask(fromPlayerId, async () => {
+        if (!isInVoiceRef.current) return;
+
+        try {
+          if (signal.kind === 'offer') {
+            const pc = createPeerConnection(fromPlayerId);
+            const isPolite = myId < fromPlayerId;
+
+            if (pc.signalingState !== 'stable') {
+              if (!isPolite) {
+                // Impolite peer keeps its own offer
+                return;
+              }
+              await pc.setLocalDescription({ type: 'rollback' });
+            }
+
+            await pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
             await flushPendingIce(fromPlayerId, pc);
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            if (pc.localDescription?.sdp) {
+              sendVoiceSignal(fromPlayerId, { kind: 'answer', sdp: pc.localDescription.sdp });
+            }
+          } else if (signal.kind === 'answer') {
+            const pc = pcsRef.current.get(fromPlayerId);
+            if (!pc) return;
+            if (pc.signalingState === 'have-local-offer') {
+              await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+              await flushPendingIce(fromPlayerId, pc);
+            }
+          } else if (signal.kind === 'ice') {
+            const pc = createPeerConnection(fromPlayerId);
+            const candInit: RTCIceCandidateInit = {
+              candidate: signal.candidate.candidate,
+              sdpMid: signal.candidate.sdpMid ?? undefined,
+              sdpMLineIndex: signal.candidate.sdpMLineIndex ?? undefined,
+            };
+            if (pc.remoteDescription && pc.remoteDescription.type) {
+              await pc.addIceCandidate(candInit);
+            } else {
+              const list = pendingIceRef.current.get(fromPlayerId) || [];
+              list.push(candInit);
+              pendingIceRef.current.set(fromPlayerId, list);
+            }
           }
-        } else if (signal.kind === 'ice') {
-          const pc = createPeerConnection(fromPlayerId);
-          const candInit: RTCIceCandidateInit = {
-            candidate: signal.candidate.candidate,
-            sdpMid: signal.candidate.sdpMid ?? undefined,
-            sdpMLineIndex: signal.candidate.sdpMLineIndex ?? undefined,
-          };
-          if (pc.remoteDescription && pc.remoteDescription.type) {
-            await pc.addIceCandidate(candInit);
-          } else {
-            const list = pendingIceRef.current.get(fromPlayerId) || [];
-            list.push(candInit);
-            pendingIceRef.current.set(fromPlayerId, list);
-          }
+        } catch {
+          // Ignore transient signaling errors; ICE restart handles recovery
         }
-      } catch {
-        // Ignore transient signaling race errors
-      }
-    })();
-  }, [incomingSignal, createPeerConnection, flushPendingIce, sendVoiceSignal]);
+      });
+    });
+
+    return unsubscribe;
+  }, [
+    subscribeVoiceSignal,
+    enqueuePeerTask,
+    createPeerConnection,
+    flushPendingIce,
+    sendVoiceSignal,
+  ]);
 
   const startSpeakingDetector = useCallback(() => {
     if (speakingTimerRef.current !== null) {
@@ -362,6 +514,7 @@ export function useVoiceChat({
 
       setIsMuted(false);
       setIsInVoice(true);
+      isInVoiceRef.current = true;
       sendVoiceJoin();
       onToast?.('Voice chat joined — mic is live!', 'success');
     } catch (err) {
@@ -380,7 +533,9 @@ export function useVoiceChat({
     if (!isInVoiceRef.current && !localStreamRef.current) return;
     cleanupAll();
     setIsInVoice(false);
+    isInVoiceRef.current = false;
     setIsMuted(false);
+    isMutedRef.current = false;
     sendVoiceLeave();
   }, [cleanupAll, sendVoiceLeave]);
 
@@ -391,6 +546,7 @@ export function useVoiceChat({
       track.enabled = !nextMuted;
     }
     setIsMuted(nextMuted);
+    isMutedRef.current = nextMuted;
     sendVoiceMute(nextMuted);
   }, [sendVoiceMute]);
 
@@ -399,7 +555,9 @@ export function useVoiceChat({
     if (!myPlayerId && isInVoiceRef.current) {
       cleanupAll();
       setIsInVoice(false);
+      isInVoiceRef.current = false;
       setIsMuted(false);
+      isMutedRef.current = false;
     }
   }, [myPlayerId, cleanupAll]);
 

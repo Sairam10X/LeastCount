@@ -161,7 +161,7 @@ export function App() {
     sendVoiceMute,
     sendVoiceSignal,
     voicePeers,
-    incomingVoiceSignal,
+    subscribeVoiceSignal,
     addToast,
     leaveRoom,
     chatBubbles,
@@ -171,12 +171,13 @@ export function App() {
   // Peer-to-peer WebRTC voice chat (signaled via RoomDO WebSocket)
   const voice = useVoiceChat({
     myPlayerId,
+    isSocketConnected: isConnected,
     voicePeers,
+    subscribeVoiceSignal,
     sendVoiceJoin,
     sendVoiceLeave,
     sendVoiceMute,
     sendVoiceSignal,
-    incomingSignal: incomingVoiceSignal,
     onToast: addToast,
   });
 
