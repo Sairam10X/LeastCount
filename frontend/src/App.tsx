@@ -161,7 +161,12 @@ export function App() {
     sendVoiceMute,
     sendVoiceSignal,
     voicePeers,
+    nameConflict,
+    takenOverMessage,
+    clearNameConflict,
+    clearTakenOver,
     subscribeVoiceSignal,
+    rejoinGame,
     addToast,
     leaveRoom,
     chatBubbles,
@@ -772,6 +777,84 @@ export function App() {
               </div>
             </div>
           </div>
+        ) : takenOverMessage ? (
+          /* Session Taken Over Screen */
+          <div className="flex-1 flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900/95 border border-amber-500/50 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-2xl">
+                🔄
+              </div>
+              <h3 className="text-lg font-black text-white">Session Moved</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">{takenOverMessage}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  voice.leaveVoice();
+                  clearTakenOver();
+                  setRoomCode(null);
+                  setHasSubmittedJoin(false);
+                }}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition cursor-pointer"
+              >
+                Back to Home
+              </button>
+            </div>
+          </div>
+        ) : nameConflict ? (
+          /* Duplicate Name Prompt: Take Over or Spectate */
+          <div className="flex-1 flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900/95 border border-indigo-400/50 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-full bg-indigo-500/20 border border-indigo-400/50 flex items-center justify-center text-2xl">
+                👤
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-white">Name Already in Room</h3>
+                <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                  There is already a player named{' '}
+                  <strong className="text-emerald-400">{nameConflict.playerName}</strong> in room{' '}
+                  <strong className="font-mono text-white">{roomCode}</strong>.
+                  Do you want to take over their seat or join as a spectator?
+                </p>
+                {nameConflict.isExistingConnected && (
+                  <p className="text-[11px] text-amber-300 mt-1.5">
+                    Taking over will disconnect the previous device/session.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearNameConflict();
+                    join(playerName.trim() || nameConflict.playerName, false, 'takeover');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg transition active:scale-95 cursor-pointer"
+                >
+                  Take Over Seat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearNameConflict();
+                    join(playerName.trim() || nameConflict.playerName, true, 'spectate');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition active:scale-95 cursor-pointer"
+                >
+                  Join as Spectator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearNameConflict();
+                    handleLeaveRoom();
+                  }}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition cursor-pointer"
+                >
+                  Cancel (Use Different Name)
+                </button>
+              </div>
+            </div>
+          </div>
         ) : !gameState ? (
           /* Connecting / Joining State */
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -967,9 +1050,13 @@ export function App() {
           gameWinnerId={gameState.gameWinnerId}
           cutJoker={gameState.cutJoker}
           settings={gameState.settings}
+          players={gameState.players}
+          canRejoin={gameState.canRejoin}
+          rejoinScore={gameState.rejoinScore}
           isHost={gameState.isHost}
           onNextRound={nextRound}
           onRestartGame={restartGame}
+          onRejoinGame={rejoinGame}
         />
       )}
 

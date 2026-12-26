@@ -38,6 +38,12 @@ export function useGameSocket(roomCode: string | null) {
   const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
   const [chatBubbles, setChatBubbles] = useState<Record<string, ChatBubble>>({});
   const [voicePeers, setVoicePeers] = useState<VoicePeerState[]>([]);
+  const [nameConflict, setNameConflict] = useState<{
+    playerName: string;
+    existingPlayerId: string;
+    isExistingConnected: boolean;
+  } | null>(null);
+  const [takenOverMessage, setTakenOverMessage] = useState<string | null>(null);
   const voiceSignalListenersRef = useRef<
     Set<(fromPlayerId: string, signal: VoiceSignal) => void>
   >(new Set());
@@ -151,12 +157,46 @@ export function useGameSocket(roomCode: string | null) {
         if (msg.type === 'sync') {
           setGameState(msg.state);
         } else if (msg.type === 'joined') {
+          setNameConflict(null);
+          setTakenOverMessage(null);
           setMyPlayerId(msg.playerId);
           saveStoredSession({
             playerId: msg.playerId,
             sessionToken: msg.sessionToken,
             roomCode: msg.roomCode,
           });
+        } else if (msg.type === 'name_conflict') {
+          setNameConflict({
+            playerName: msg.playerName,
+            existingPlayerId: msg.existingPlayerId,
+            isExistingConnected: msg.isExistingConnected,
+          });
+        } else if (msg.type === 'session_taken_over') {
+          // Stop reconnecting & clear session so the new device keeps full control
+          if (roomCode) {
+            clearStoredSession(roomCode);
+          }
+          if (reconnectTimeoutRef.current) {
+            clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = null;
+          }
+          if (pingIntervalRef.current) {
+            clearInterval(pingIntervalRef.current);
+            pingIntervalRef.current = null;
+          }
+          const ws = socketRef.current;
+          socketRef.current = null;
+          if (ws) {
+            try {
+              ws.close(4001, 'Taken over');
+            } catch {}
+          }
+          setIsConnected(false);
+          setIsConnecting(false);
+          setGameState(null);
+          setMyPlayerId(null);
+          setVoicePeers([]);
+          setTakenOverMessage(msg.message);
         } else if (msg.type === 'error') {
           setErrorMessage(msg.message);
           addToast(msg.message, 'error');
@@ -252,19 +292,32 @@ export function useGameSocket(roomCode: string | null) {
 
   // Client intent actions
   const join = useCallback(
-    (playerName: string, asSpectator = false) => {
+    (playerName: string, asSpectator = false, joinMode?: 'takeover' | 'spectate') => {
       saveStoredPlayerName(playerName);
-      const session = roomCode ? getStoredSession(roomCode) : null;
+      const session = roomCode && !joinMode ? getStoredSession(roomCode) : null;
       send({
         type: 'join',
         roomCode: (roomCode || '').toUpperCase(),
         playerName,
         sessionToken: session?.sessionToken,
         asSpectator,
+        ...(joinMode ? { joinMode } : {}),
       });
     },
     [roomCode, send]
   );
+
+  const clearNameConflict = useCallback(() => {
+    setNameConflict(null);
+  }, []);
+
+  const clearTakenOver = useCallback(() => {
+    setTakenOverMessage(null);
+  }, []);
+
+  const rejoinGame = useCallback(() => {
+    send({ type: 'rejoin_game' });
+  }, [send]);
 
   const updateSettings = useCallback(
     (settings: Partial<GameSettings>) => {
@@ -401,6 +454,8 @@ export function useGameSocket(roomCode: string | null) {
     setMyPlayerId(null);
     setChatBubbles({});
     setVoicePeers([]);
+    setNameConflict(null);
+    setTakenOverMessage(null);
   }, [roomCode]);
 
   return {
@@ -411,6 +466,10 @@ export function useGameSocket(roomCode: string | null) {
     toasts,
     chatBubbles,
     voicePeers,
+    nameConflict,
+    takenOverMessage,
+    clearNameConflict,
+    clearTakenOver,
     subscribeVoiceSignal,
     myPlayerId,
     addToast,
@@ -420,6 +479,7 @@ export function useGameSocket(roomCode: string | null) {
     startGame,
     nextRound,
     restartGame,
+    rejoinGame,
     kickPlayer,
     discardCards,
     drawCard,

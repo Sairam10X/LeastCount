@@ -1,8 +1,8 @@
-import React, { useEffect } from 'react';
-import { Card as CardType, GameSettings, GameStatus, RoundResult } from 'shared';
+import React, { useEffect, useState } from 'react';
+import { Card as CardType, GameSettings, GameStatus, PlayerPublic, RoundResult } from 'shared';
 import { Card } from './Card';
 import confetti from 'canvas-confetti';
-import { AlertTriangle, Award, CheckCircle2, ChevronRight, Play, RotateCcw, Trophy } from 'lucide-react';
+import { AlertTriangle, Award, CheckCircle2, ChevronRight, Eye, RotateCcw, Trophy } from 'lucide-react';
 
 interface ScoreboardModalProps {
   status: GameStatus;
@@ -10,9 +10,13 @@ interface ScoreboardModalProps {
   gameWinnerId: string | null;
   cutJoker?: CardType | null;
   settings?: GameSettings;
+  players?: PlayerPublic[];
+  canRejoin?: boolean;
+  rejoinScore?: number | null;
   isHost: boolean;
   onNextRound: () => void;
   onRestartGame: () => void;
+  onRejoinGame?: () => void;
 }
 
 export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
@@ -21,11 +25,27 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
   gameWinnerId,
   cutJoker,
   settings,
+  players = [],
+  canRejoin = false,
+  rejoinScore = null,
   isHost,
   onNextRound,
   onRestartGame,
+  onRejoinGame,
 }) => {
   const isGameOver = status === 'game_over';
+  const [choseSpectate, setChoseSpectate] = useState(false);
+
+  useEffect(() => {
+    setChoseSpectate(false);
+  }, [roundResults?.roundNumber]);
+
+  const someoneElseCanRejoin = Boolean(
+    settings?.allowRejoin &&
+      !settings.singleRoundMode &&
+      status === 'round_end' &&
+      players.some((p) => p.isEliminated && !p.isSpectator && !p.hasRejoined)
+  );
 
   useEffect(() => {
     if (roundResults) {
@@ -148,10 +168,56 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
           );
         })()}
 
+        {/* Eliminated Player Rejoin vs Spectate Choice */}
+        {canRejoin && !choseSpectate && onRejoinGame && (
+          <div className="mb-3 p-3 rounded-xl bg-indigo-950/70 border border-indigo-400/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
+            <div className="text-xs text-indigo-100">
+              <div className="font-black text-sm text-white">You were eliminated! Rejoin once?</div>
+              <p className="text-indigo-200/90 mt-0.5">
+                Continue playing with the highest running score (<strong>{rejoinScore ?? 0} pts</strong>) — or choose to spectate.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={onRejoinGame}
+                className="flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3.5 py-2 rounded-lg shadow transition active:scale-95 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Rejoin ({rejoinScore ?? 0} pts)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setChoseSpectate(true)}
+                className="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-xs px-3 py-2 rounded-lg transition cursor-pointer whitespace-nowrap"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Spectate</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {canRejoin && choseSpectate && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between text-xs text-slate-300">
+            <span>You chose to spectate. You can still rejoin before the next round starts.</span>
+            <button
+              type="button"
+              onClick={() => setChoseSpectate(false)}
+              className="text-emerald-400 hover:text-emerald-300 font-bold ml-2 cursor-pointer whitespace-nowrap"
+            >
+              Show choice
+            </button>
+          </div>
+        )}
+
         {/* Revealed Hands & Breakdown List */}
         <div className="flex-1 overflow-y-auto space-y-3 pr-1 my-2">
           {roundResults.playerResults.map((pr) => {
             const effectiveCutJoker = roundResults.cutJoker || cutJoker;
+            const livePlayer = players.find((p) => p.id === pr.playerId);
+            const stillEliminated = livePlayer ? livePlayer.isEliminated : pr.isEliminated;
+            const didRejoin = Boolean(livePlayer?.hasRejoined);
             return (
               <div
                 key={pr.playerId}
@@ -179,9 +245,14 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
                         <span>ROUND WINNER (0 pts)</span>
                       </span>
                     )}
-                    {pr.isEliminated && (
+                    {stillEliminated && (
                       <span className="text-[10px] bg-red-600 text-white font-black px-2 py-0.5 rounded">
                         ELIMINATED
+                      </span>
+                    )}
+                    {didRejoin && !stillEliminated && (
+                      <span className="text-[10px] bg-indigo-500/25 text-indigo-200 font-bold px-2 py-0.5 rounded border border-indigo-400/50">
+                        REJOINED ({livePlayer?.score ?? pr.totalScore} pts)
                       </span>
                     )}
                   </div>
@@ -189,7 +260,7 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
                   <div className="text-right">
                     <span className="text-xs text-slate-400">Total Score: </span>
                     <span className="font-mono font-bold text-sm sm:text-base text-amber-400">
-                      {pr.totalScore} pts
+                      {livePlayer && !stillEliminated && didRejoin ? livePlayer.score : pr.totalScore} pts
                     </span>
                     <span className="text-xs text-slate-400 font-mono ml-1">
                       (+{pr.roundScore})
@@ -240,9 +311,13 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
         {/* Footer Actions */}
         <div className="border-t border-slate-800 pt-3 mt-auto flex items-center justify-between">
           <div className="text-xs text-slate-400">
-            {isHost
-              ? 'You are the host. Advance when ready.'
-              : 'Waiting for host to advance...'}
+            {isHost ? (
+              someoneElseCanRejoin
+                ? 'An eliminated player can still rejoin (1×) before you advance.'
+                : 'You are the host. Advance when ready.'
+            ) : (
+              'Waiting for host to advance...'
+            )}
           </div>
 
           <div className="flex items-center space-x-2">

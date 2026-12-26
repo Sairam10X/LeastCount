@@ -282,4 +282,92 @@ describe('Rules Engine Validations', () => {
     expect(p4PrivateView.spectatedHand).toBeNull();
     expect(p4PrivateView.players.find((p) => p.id === 'p1')?.allowSpectate).toBe(false);
   });
+
+  it('computes rejoin availability and highest running score once per eliminated player', () => {
+    const baseState: AuthoritativeGameState = {
+      roomCode: 'REJN',
+      status: 'round_end',
+      roundNumber: 3,
+      settings: { ...DEFAULT_SETTINGS, allowRejoin: true },
+      players: [
+        {
+          id: 'p1',
+          name: 'A',
+          isHost: true,
+          connected: true,
+          isSpectator: false,
+          cardCount: 0,
+          score: 120,
+          roundScores: [40, 40, 40],
+          isEliminated: false,
+          sessionToken: 't1',
+        },
+        {
+          id: 'p2',
+          name: 'B',
+          isHost: false,
+          connected: true,
+          isSpectator: false,
+          cardCount: 0,
+          score: 175, // highest active running score
+          roundScores: [60, 60, 55],
+          isEliminated: false,
+          sessionToken: 't2',
+        },
+        {
+          id: 'p3',
+          name: 'C',
+          isHost: false,
+          connected: true,
+          isSpectator: false,
+          cardCount: 0,
+          score: 215,
+          roundScores: [80, 75, 60],
+          isEliminated: true,
+          hasRejoined: false,
+          sessionToken: 't3',
+        },
+      ],
+      currentTurnPlayerId: null,
+      turnPhase: 'action',
+      turnStartTime: null,
+      turnExpiresAt: null,
+      dealerPlayerId: 'p1',
+      hands: {},
+      stock: [],
+      discardPile: [],
+      cutJoker: null,
+      lastDiscard: null,
+      lastAction: null,
+      availablePickupCards: null,
+      roundResults: null,
+      activityLog: [],
+      actionSeq: 10,
+      gameWinnerId: null,
+      lastActiveTimestamp: 1000,
+    };
+
+    // Eliminated player who has not yet rejoined gets canRejoin=true and highest active score (175)
+    const p3View = getPersonalizedState(baseState, 'p3');
+    expect(p3View.canRejoin).toBe(true);
+    expect(p3View.rejoinScore).toBe(175);
+
+    // Once player has already rejoined once, cannot rejoin again
+    const alreadyRejoined: AuthoritativeGameState = {
+      ...baseState,
+      players: baseState.players.map((p) =>
+        p.id === 'p3' ? { ...p, hasRejoined: true } : p
+      ),
+    };
+    const p3UsedView = getPersonalizedState(alreadyRejoined, 'p3');
+    expect(p3UsedView.canRejoin).toBe(false);
+    expect(p3UsedView.rejoinScore).toBeNull();
+
+    // When allowRejoin setting is disabled, cannot rejoin
+    const disabledView = getPersonalizedState(
+      { ...baseState, settings: { ...baseState.settings, allowRejoin: false } },
+      'p3'
+    );
+    expect(disabledView.canRejoin).toBe(false);
+  });
 });

@@ -287,6 +287,9 @@ export class RoomDO extends DurableObject<Env> {
       case 'restart_game':
         await this.handleRestartGame(ws, player);
         break;
+      case 'rejoin_game':
+        await this.handleRejoinGame(ws, player);
+        break;
       case 'kick_player':
         await this.handleKickPlayer(ws, player, msg.playerId);
         break;
@@ -357,15 +360,16 @@ export class RoomDO extends DurableObject<Env> {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: 'join' }>
   ): Promise<void> {
-    const { playerName, sessionToken, asSpectator } = msg;
+    const { playerName, sessionToken, asSpectator, joinMode } = msg;
+    const cleanName = (playerName || 'Player').trim().substring(0, 20);
 
     // Check reconnection with sessionToken
     if (sessionToken) {
       const existing = this.state.players.find((p) => p.sessionToken === sessionToken);
       if (existing) {
         existing.connected = true;
-        if (playerName && playerName.trim()) {
-          existing.name = playerName.trim();
+        if (cleanName) {
+          existing.name = cleanName;
         }
         this.setAttachment(ws, {
           playerId: existing.id,
@@ -398,11 +402,87 @@ export class RoomDO extends DurableObject<Env> {
       this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
     }
 
+    // Check for duplicate player name among seated players
+    const sameNamePlayer = this.state.players.find(
+      (p) => !p.isSpectator && p.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (sameNamePlayer) {
+      if (joinMode === 'takeover') {
+        // Rotate session token so the old device cannot reconnect to this seat
+        const takenOverToken = `tok-${Math.random().toString(36).substring(2)}-${Date.now().toString(36)}`;
+        sameNamePlayer.sessionToken = takenOverToken;
+        sameNamePlayer.connected = true;
+
+        // Disconnect previous device(s) cleanly without removing/marking seat offline
+        const notice: ServerMessage = {
+          type: 'session_taken_over',
+          message: `Your session as "${sameNamePlayer.name}" was taken over on another device.`,
+        };
+        const rawNotice = JSON.stringify(notice);
+        for (const sock of this.ctx.getWebSockets()) {
+          if (sock === ws) continue;
+          const att = this.getAttachment(sock);
+          if (att?.playerId === sameNamePlayer.id) {
+            try {
+              sock.send(rawNotice);
+            } catch {}
+            this.setAttachment(sock, {
+              playerId: '',
+              sessionToken: '',
+              voiceJoined: false,
+              voiceMuted: false,
+            });
+            try {
+              sock.close(4001, 'Taken over from another device');
+            } catch {}
+          }
+        }
+
+        this.setAttachment(ws, {
+          playerId: sameNamePlayer.id,
+          sessionToken: takenOverToken,
+        });
+
+        this.ensureHostAssigned();
+
+        ws.send(
+          JSON.stringify({
+            type: 'joined',
+            playerId: sameNamePlayer.id,
+            sessionToken: takenOverToken,
+            roomCode: this.state.roomCode,
+          })
+        );
+
+        this.addLog(`${sameNamePlayer.name} took over their seat from another device.`, 'system');
+        await this.saveState();
+        this.broadcastSync();
+        this.broadcastVoicePeers();
+        return;
+      }
+
+      if (!asSpectator && joinMode !== 'spectate') {
+        // Ask the joining user whether to take over the existing seat or spectate
+        const conflictMsg: ServerMessage = {
+          type: 'name_conflict',
+          playerName: sameNamePlayer.name,
+          existingPlayerId: sameNamePlayer.id,
+          isExistingConnected: sameNamePlayer.connected,
+        };
+        ws.send(JSON.stringify(conflictMsg));
+        return;
+      }
+    }
+
     // New player or spectator joining
     const isGameInProgress = this.state.status !== 'lobby';
     const nonSpectatorCount = this.state.players.filter((p) => !p.isSpectator).length;
     const shouldBeSpectator =
-      asSpectator || isGameInProgress || nonSpectatorCount >= this.state.settings.maxPlayers;
+      Boolean(asSpectator) ||
+      joinMode === 'spectate' ||
+      isGameInProgress ||
+      nonSpectatorCount >= this.state.settings.maxPlayers;
 
     const newPlayerId = `p-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
     const newSessionToken = `tok-${Math.random().toString(36).substring(2)}-${Date.now().toString(36)}`;
@@ -555,6 +635,8 @@ export class RoomDO extends DurableObject<Env> {
       p.score = 0;
       p.roundScores = [];
       p.isEliminated = false;
+      p.hasRejoined = false;
+      p.spectatingPlayerId = null;
     }
     this.state.roundNumber = 1;
     this.state.gameWinnerId = null;
@@ -612,6 +694,7 @@ export class RoomDO extends DurableObject<Env> {
       p.score = 0;
       p.roundScores = [];
       p.isEliminated = false;
+      p.hasRejoined = false;
       p.spectatingPlayerId = null;
     }
     this.ensureHostAssigned();
@@ -999,16 +1082,73 @@ export class RoomDO extends DurableObject<Env> {
       );
     }
 
-    if (result.gameWinnerId) {
+    const canSomeoneRejoinToContinue =
+      this.state.settings.allowRejoin &&
+      !this.state.settings.singleRoundMode &&
+      result.eliminatedPlayerIds.some((id) => {
+        const p = this.state.players.find((pl) => pl.id === id);
+        return Boolean(p && !p.hasRejoined);
+      });
+
+    if (result.gameWinnerId && !canSomeoneRejoinToContinue) {
       this.state.status = 'game_over';
       this.state.gameWinnerId = result.gameWinnerId;
       const gameWinner = this.state.players.find((p) => p.id === result.gameWinnerId);
       this.addLog(`👑 GAME OVER! ${gameWinner?.name || 'Player'} wins the match!`, 'system');
     } else {
+      if (canSomeoneRejoinToContinue && result.gameWinnerId) {
+        result.gameWinnerId = null;
+        this.addLog(
+          'Eliminated player(s) have 1 rejoin available before the game ends!',
+          'system'
+        );
+      }
       this.state.status = 'round_end';
+      this.state.gameWinnerId = null;
     }
 
     this.state.actionSeq++;
+    await this.saveState();
+    this.broadcastSync();
+  }
+
+  private async handleRejoinGame(ws: WebSocket, player: PlayerInternal): Promise<void> {
+    if (!this.state.settings.allowRejoin) {
+      this.sendError(ws, 'Rejoin is disabled in this room.');
+      return;
+    }
+    if (this.state.settings.singleRoundMode) {
+      this.sendError(ws, 'Rejoin is not available in Single Round mode.');
+      return;
+    }
+    if (this.state.status !== 'round_end') {
+      this.sendError(ws, 'You can rejoin between rounds on the results screen.');
+      return;
+    }
+    if (!player.isEliminated || player.isSpectator) {
+      this.sendError(ws, 'Only eliminated players can rejoin.');
+      return;
+    }
+    if (player.hasRejoined) {
+      this.sendError(ws, 'You have already used your 1 allowed rejoin.');
+      return;
+    }
+
+    const activePlayers = this.state.players.filter((p) => !p.isEliminated && !p.isSpectator);
+    const highestRunningScore =
+      activePlayers.length > 0
+        ? Math.max(...activePlayers.map((p) => p.score))
+        : 0;
+
+    player.isEliminated = false;
+    player.hasRejoined = true;
+    player.score = highestRunningScore;
+    player.spectatingPlayerId = null;
+
+    this.addLog(
+      `🔄 ${player.name} rejoined the game with ${highestRunningScore} pts (1/1 Rejoin used)!`,
+      'system'
+    );
     await this.saveState();
     this.broadcastSync();
   }

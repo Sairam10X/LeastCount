@@ -290,6 +290,21 @@ export function getPersonalizedState(
     turnTimeRemaining = Math.ceil(remainingMs / 1000);
   }
 
+  const activeNonEliminated = state.players.filter((p) => !p.isEliminated && !p.isSpectator);
+  const highestRunningScore =
+    activeNonEliminated.length > 0
+      ? Math.max(...activeNonEliminated.map((p) => p.score))
+      : 0;
+  const canRejoin = Boolean(
+    state.settings.allowRejoin &&
+      !state.settings.singleRoundMode &&
+      state.status === 'round_end' &&
+      isEliminated &&
+      !isSpectator &&
+      !targetPlayer?.hasRejoined &&
+      activeNonEliminated.length >= 1
+  );
+
   const publicPlayers: PlayerPublic[] = state.players.map((p) => ({
     id: p.id,
     name: p.name,
@@ -300,6 +315,7 @@ export function getPersonalizedState(
     score: p.score,
     roundScores: p.roundScores,
     isEliminated: p.isEliminated,
+    hasRejoined: Boolean(p.hasRejoined),
     allowSpectate: p.allowSpectate !== false,
   }));
 
@@ -314,6 +330,8 @@ export function getPersonalizedState(
     isSpectator,
     isEliminated,
     allowSpectate: targetPlayer?.allowSpectate !== false,
+    canRejoin,
+    rejoinScore: canRejoin ? highestRunningScore : null,
     myHand,
     myHandTotal,
     spectatingPlayerId,

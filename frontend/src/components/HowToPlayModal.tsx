@@ -67,6 +67,14 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({
                   : `${settings.gameTargetScore} pts (elimination)`}
               </strong>
             </div>
+            <div>
+              • Rejoin on Elimination:{' '}
+              <strong>
+                {settings.allowRejoin
+                  ? 'Enabled (1× at highest score)'
+                  : 'Disabled'}
+              </strong>
+            </div>
           </div>
         </div>
 

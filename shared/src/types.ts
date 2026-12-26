@@ -39,6 +39,7 @@ export interface GameSettings {
   gameTargetScore: number; // points to get eliminated, default: 200 (0 for single round mode)
   singleRoundMode: boolean; // if true, game finishes after one round, default: false
   quickMatch: boolean; // slap/quick match rule (out of turn matching rank), default: false
+  allowRejoin: boolean; // allow eliminated player to rejoin once with highest running score, default: false
   turnTimerSeconds: number; // 0 = off, or 15, 30, 45, 60, default: 0
 }
 
@@ -54,6 +55,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   gameTargetScore: 200,
   singleRoundMode: false,
   quickMatch: false,
+  allowRejoin: false,
   turnTimerSeconds: 0,
 };
 
@@ -71,6 +73,7 @@ export interface PlayerPublic {
   score: number;
   roundScores: number[];
   isEliminated: boolean;
+  hasRejoined?: boolean;
   allowSpectate?: boolean; // true by default; player can disable to block spectators from seeing their cards
 }
 
@@ -179,6 +182,8 @@ export interface PersonalizedGameState {
   isSpectator: boolean;
   isEliminated: boolean;
   allowSpectate: boolean;
+  canRejoin: boolean;
+  rejoinScore: number | null;
   myHand: Card[];
   myHandTotal: number;
   spectatingPlayerId: string | null;
@@ -216,11 +221,12 @@ export interface VoicePeerState {
 
 // Client -> Server Intent Messages
 export type ClientMessage =
-  | { type: 'join'; roomCode: string; playerName: string; sessionToken?: string; asSpectator?: boolean }
+  | { type: 'join'; roomCode: string; playerName: string; sessionToken?: string; asSpectator?: boolean; joinMode?: 'takeover' | 'spectate' }
   | { type: 'update_settings'; settings: Partial<GameSettings> }
   | { type: 'start_game' }
   | { type: 'next_round' }
   | { type: 'restart_game' }
+  | { type: 'rejoin_game' }
   | { type: 'kick_player'; playerId: string }
   | { type: 'discard'; cardIds: string[]; seq: number }
   | { type: 'draw'; source: 'stock' | 'discard'; discardCardId?: string; seq: number }
@@ -246,5 +252,7 @@ export type ServerMessage =
   | { type: 'chat_bubble'; playerId: string; playerName: string; message: string; timestamp: number }
   | { type: 'voice_peers'; peers: VoicePeerState[] }
   | { type: 'voice_signal'; fromPlayerId: string; signal: VoiceSignal }
+  | { type: 'name_conflict'; playerName: string; existingPlayerId: string; isExistingConnected: boolean }
+  | { type: 'session_taken_over'; message: string }
   | { type: 'pong' };
 
