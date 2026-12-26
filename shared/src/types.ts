@@ -203,6 +203,17 @@ export interface PersonalizedGameState {
   gameWinnerId: string | null;
 }
 
+// Voice Chat (WebRTC signaling relayed via RoomDO)
+export type VoiceSignal =
+  | { kind: 'offer'; sdp: string }
+  | { kind: 'answer'; sdp: string }
+  | { kind: 'ice'; candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null } };
+
+export interface VoicePeerState {
+  playerId: string;
+  muted: boolean;
+}
+
 // Client -> Server Intent Messages
 export type ClientMessage =
   | { type: 'join'; roomCode: string; playerName: string; sessionToken?: string; asSpectator?: boolean }
@@ -219,6 +230,10 @@ export type ClientMessage =
   | { type: 'spectate_player'; targetPlayerId: string | null }
   | { type: 'toggle_allow_spectate'; allow: boolean }
   | { type: 'leave_room' }
+  | { type: 'voice_join' }
+  | { type: 'voice_leave' }
+  | { type: 'voice_mute'; muted: boolean }
+  | { type: 'voice_signal'; targetPlayerId: string; signal: VoiceSignal }
   | { type: 'chat'; message: string }
   | { type: 'ping' };
 
@@ -229,5 +244,7 @@ export type ServerMessage =
   | { type: 'error'; message: string; code?: string }
   | { type: 'toast'; message: string; variant?: 'info' | 'success' | 'warning' | 'error' }
   | { type: 'chat_bubble'; playerId: string; playerName: string; message: string; timestamp: number }
+  | { type: 'voice_peers'; peers: VoicePeerState[] }
+  | { type: 'voice_signal'; fromPlayerId: string; signal: VoiceSignal }
   | { type: 'pong' };
 

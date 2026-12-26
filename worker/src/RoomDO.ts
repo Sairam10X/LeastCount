@@ -7,6 +7,8 @@ import {
   GameSettings,
   PlayerInternal,
   ServerMessage,
+  VoicePeerState,
+  VoiceSignal,
   chooseAutoDiscard,
   createDeck,
   dealCards,
@@ -26,6 +28,8 @@ import { Env } from './index';
 interface WebSocketAttachment {
   playerId: string;
   sessionToken: string;
+  voiceJoined?: boolean;
+  voiceMuted?: boolean;
 }
 
 const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours idle cleanup
@@ -189,6 +193,7 @@ export class RoomDO extends DurableObject<Env> {
 
         await this.saveState();
         this.broadcastSync();
+        this.broadcastVoicePeers();
       }
     });
   }
@@ -241,6 +246,12 @@ export class RoomDO extends DurableObject<Env> {
     const player = this.state.players.find((p) => p.id === attachment.playerId);
     if (!player) {
       this.sendError(ws, 'Player record not found. Please rejoin.');
+      return;
+    }
+
+    // Voice signaling bypasses the 50ms game-action limiter because WebRTC sends ICE bursts
+    if (msg.type === 'voice_signal') {
+      await this.handleVoiceSignal(ws, player, msg.targetPlayerId, msg.signal);
       return;
     }
 
@@ -301,6 +312,15 @@ export class RoomDO extends DurableObject<Env> {
       case 'leave_room':
         await this.handleLeaveRoom(ws, player);
         break;
+      case 'voice_join':
+        this.handleVoiceJoin(ws, player);
+        break;
+      case 'voice_leave':
+        this.handleVoiceLeave(ws, player);
+        break;
+      case 'voice_mute':
+        this.handleVoiceMute(ws, player, msg.muted);
+        break;
       case 'chat':
         await this.handleChat(ws, player, msg.message);
         break;
@@ -356,6 +376,7 @@ export class RoomDO extends DurableObject<Env> {
         this.addLog(`${existing.name} reconnected.`, 'system');
         await this.saveState();
         this.broadcastSync();
+        ws.send(JSON.stringify({ type: 'voice_peers', peers: this.getVoicePeers() }));
         return;
       }
     }
@@ -428,6 +449,7 @@ export class RoomDO extends DurableObject<Env> {
 
     await this.saveState();
     this.broadcastSync();
+    ws.send(JSON.stringify({ type: 'voice_peers', peers: this.getVoicePeers() }));
   }
 
   private async handleUpdateSettings(
@@ -1266,10 +1288,73 @@ export class RoomDO extends DurableObject<Env> {
     }
 
     // Clear attachment so webSocketClose doesn't double-log
-    this.setAttachment(ws, { playerId: '', sessionToken: '' });
+    this.setAttachment(ws, { playerId: '', sessionToken: '', voiceJoined: false, voiceMuted: false });
+    this.broadcastVoicePeers();
     try {
       ws.close(1000, 'Left room');
     } catch {}
+  }
+
+  // --- WebRTC Voice Signaling (stored on WebSocket attachments for hibernation safety) ---
+
+  private getVoicePeers(): VoicePeerState[] {
+    const byPlayer = new Map<string, boolean>();
+    for (const sock of this.ctx.getWebSockets()) {
+      const att = this.getAttachment(sock);
+      if (att && att.playerId && att.voiceJoined) {
+        byPlayer.set(att.playerId, Boolean(att.voiceMuted));
+      }
+    }
+    return Array.from(byPlayer.entries()).map(([playerId, muted]) => ({ playerId, muted }));
+  }
+
+  private broadcastVoicePeers(): void {
+    const msg: ServerMessage = { type: 'voice_peers', peers: this.getVoicePeers() };
+    this.broadcastMessage(msg);
+  }
+
+  private handleVoiceJoin(ws: WebSocket, player: PlayerInternal): void {
+    const att = this.getAttachment(ws);
+    if (!att) return;
+    this.setAttachment(ws, { ...att, playerId: player.id, voiceJoined: true, voiceMuted: false });
+    this.broadcastVoicePeers();
+  }
+
+  private handleVoiceLeave(ws: WebSocket, player: PlayerInternal): void {
+    const att = this.getAttachment(ws);
+    if (!att) return;
+    this.setAttachment(ws, { ...att, playerId: player.id, voiceJoined: false, voiceMuted: false });
+    this.broadcastVoicePeers();
+  }
+
+  private handleVoiceMute(ws: WebSocket, player: PlayerInternal, muted: boolean): void {
+    const att = this.getAttachment(ws);
+    if (!att) return;
+    this.setAttachment(ws, { ...att, playerId: player.id, voiceMuted: Boolean(muted) });
+    this.broadcastVoicePeers();
+  }
+
+  private async handleVoiceSignal(
+    ws: WebSocket,
+    player: PlayerInternal,
+    targetPlayerId: string,
+    signal: VoiceSignal
+  ): Promise<void> {
+    if (!targetPlayerId || targetPlayerId === player.id) return;
+    const msg: ServerMessage = {
+      type: 'voice_signal',
+      fromPlayerId: player.id,
+      signal,
+    };
+    const raw = JSON.stringify(msg);
+    for (const sock of this.ctx.getWebSockets()) {
+      const att = this.getAttachment(sock);
+      if (att && att.playerId === targetPlayerId && att.voiceJoined) {
+        try {
+          sock.send(raw);
+        } catch {}
+      }
+    }
   }
 
   private async handleChat(

@@ -4,6 +4,8 @@ import {
   GameSettings,
   PersonalizedGameState,
   ServerMessage,
+  VoicePeerState,
+  VoiceSignal,
 } from 'shared';
 import {
   clearStoredSession,
@@ -35,6 +37,13 @@ export function useGameSocket(roomCode: string | null) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
   const [chatBubbles, setChatBubbles] = useState<Record<string, ChatBubble>>({});
+  const [voicePeers, setVoicePeers] = useState<VoicePeerState[]>([]);
+  const [incomingVoiceSignal, setIncomingVoiceSignal] = useState<{
+    fromPlayerId: string;
+    signal: VoiceSignal;
+    nonce: number;
+  } | null>(null);
+  const signalNonceRef = useRef<number>(1);
 
   const socketRef = useRef<WebSocket | null>(null);
   const pingIntervalRef = useRef<number | null>(null);
@@ -146,6 +155,14 @@ export function useGameSocket(roomCode: string | null) {
           addToast(msg.message, 'error');
         } else if (msg.type === 'toast') {
           addToast(msg.message, msg.variant || 'info');
+        } else if (msg.type === 'voice_peers') {
+          setVoicePeers(msg.peers);
+        } else if (msg.type === 'voice_signal') {
+          setIncomingVoiceSignal({
+            fromPlayerId: msg.fromPlayerId,
+            signal: msg.signal,
+            nonce: signalNonceRef.current++,
+          });
         } else if (msg.type === 'chat_bubble') {
           setChatBubbles((prev) => ({
             ...prev,
@@ -322,6 +339,30 @@ export function useGameSocket(roomCode: string | null) {
     [send]
   );
 
+  const sendVoiceJoin = useCallback(() => {
+    send({ type: 'voice_join' });
+  }, [send]);
+
+  const sendVoiceLeave = useCallback(() => {
+    send({ type: 'voice_leave' });
+  }, [send]);
+
+  const sendVoiceMute = useCallback(
+    (muted: boolean) => {
+      send({ type: 'voice_mute', muted });
+    },
+    [send]
+  );
+
+  const sendVoiceSignal = useCallback(
+    (targetPlayerId: string, signal: VoiceSignal) => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ type: 'voice_signal', targetPlayerId, signal }));
+      }
+    },
+    []
+  );
+
   const leaveRoom = useCallback(() => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'leave_room' }));
@@ -336,6 +377,8 @@ export function useGameSocket(roomCode: string | null) {
     setGameState(null);
     setMyPlayerId(null);
     setChatBubbles({});
+    setVoicePeers([]);
+    setIncomingVoiceSignal(null);
   }, [roomCode]);
 
   return {
@@ -345,7 +388,10 @@ export function useGameSocket(roomCode: string | null) {
     errorMessage,
     toasts,
     chatBubbles,
+    voicePeers,
+    incomingVoiceSignal,
     myPlayerId,
+    addToast,
     join,
     updateSettings,
     claimHost,
@@ -359,6 +405,10 @@ export function useGameSocket(roomCode: string | null) {
     quickMatchDiscard,
     spectatePlayer,
     toggleAllowSpectate,
+    sendVoiceJoin,
+    sendVoiceLeave,
+    sendVoiceMute,
+    sendVoiceSignal,
     leaveRoom,
     sendChat,
     reconnect: connect,

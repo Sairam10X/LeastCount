@@ -1,6 +1,6 @@
 import React from 'react';
 import { PlayerPublic } from 'shared';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Mic, MicOff } from 'lucide-react';
 
 interface OpponentViewProps {
   player: PlayerPublic;
@@ -11,6 +11,9 @@ interface OpponentViewProps {
   canSpectate?: boolean;
   isSpectateLocked?: boolean;
   isBeingSpectated?: boolean;
+  isInVoice?: boolean;
+  isVoiceMuted?: boolean;
+  isSpeaking?: boolean;
   onSpectate?: () => void;
 }
 
@@ -23,6 +26,9 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   canSpectate = false,
   isSpectateLocked = false,
   isBeingSpectated = false,
+  isInVoice = false,
+  isVoiceMuted = false,
+  isSpeaking = false,
   onSpectate,
 }) => {
   const isSpectateBlocked = player.allowSpectate === false;
@@ -42,7 +48,9 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
           : undefined
       }
       className={`relative flex items-center space-x-2 px-2.5 py-1.5 rounded-xl transition-all duration-300 flex-shrink-0 ${
-        isBeingSpectated
+        isSpeaking
+          ? 'bg-emerald-950/70 ring-2 ring-emerald-400 shadow-lg shadow-emerald-500/40'
+          : isBeingSpectated
           ? 'bg-indigo-950/80 ring-2 ring-indigo-400 shadow-lg shadow-indigo-500/30'
           : isCurrentTurn
           ? 'bg-amber-500/20 ring-2 ring-amber-400 shadow-lg shadow-amber-500/25 scale-102'
@@ -94,6 +102,17 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
             <span className="bg-emerald-600 text-white text-[9px] font-black px-1 rounded flex-shrink-0" title="Dealer">
               D
             </span>
+          )}
+          {isInVoice && (
+            isVoiceMuted ? (
+              <span title="Muted" className="flex-shrink-0">
+                <MicOff className="w-3 h-3 text-rose-400" />
+              </span>
+            ) : (
+              <span title={isSpeaking ? 'Speaking' : 'In voice'} className="flex-shrink-0">
+                <Mic className={`w-3 h-3 ${isSpeaking ? 'text-emerald-400 animate-pulse' : 'text-sky-400'}`} />
+              </span>
+            )
           )}
         </div>
 

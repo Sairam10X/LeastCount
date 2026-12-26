@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { GameSettings, PlayerPublic } from 'shared';
+import { GameSettings, PlayerPublic, VoicePeerState } from 'shared';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Check,
   Copy,
   Crown,
   MessageSquare,
+  Mic,
+  MicOff,
   Play,
   QrCode,
   Send,
@@ -22,6 +24,8 @@ interface LobbyProps {
   isHost: boolean;
   myPlayerId: string | null;
   chatBubbles?: Record<string, { message: string; timestamp: number }>;
+  voicePeers?: VoicePeerState[];
+  speakingPlayerIds?: string[];
   onSendChat?: (message: string) => void;
   onUpdateSettings: (settings: Partial<GameSettings>) => void;
   onStartGame: () => void;
@@ -36,6 +40,8 @@ export const Lobby: React.FC<LobbyProps> = ({
   isHost,
   myPlayerId,
   chatBubbles,
+  voicePeers = [],
+  speakingPlayerIds = [],
   onSendChat,
   onUpdateSettings,
   onStartGame,
@@ -147,11 +153,15 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="space-y-2 flex-1 overflow-y-auto max-h-[300px] pr-1">
             {players.map((p) => {
               const isMe = p.id === myPlayerId;
+              const voicePeer = voicePeers.find((vp) => vp.playerId === p.id);
+              const isSpeaking = speakingPlayerIds.includes(p.id);
               return (
                 <div
                   key={p.id}
                   className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
-                    isMe
+                    isSpeaking
+                      ? 'bg-emerald-950/40 border-emerald-400/70'
+                      : isMe
                       ? 'bg-indigo-950/40 border-indigo-500/50'
                       : 'bg-slate-800/60 border-slate-700/50'
                   }`}
@@ -165,6 +175,13 @@ export const Lobby: React.FC<LobbyProps> = ({
                     <span className="font-semibold text-sm text-white">
                       {p.name} {isMe && '(You)'}
                     </span>
+                    {voicePeer && (
+                      voicePeer.muted ? (
+                        <span title="Muted"><MicOff className="w-3.5 h-3.5 text-rose-400" /></span>
+                      ) : (
+                        <span title={isSpeaking ? 'Speaking' : 'In voice'}><Mic className={`w-3.5 h-3.5 ${isSpeaking ? 'text-emerald-400 animate-pulse' : 'text-sky-400'}`} /></span>
+                      )
+                    )}
                     {p.isHost && (
                       <span className="flex items-center space-x-1 text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded">
                         <Crown className="w-3 h-3" />

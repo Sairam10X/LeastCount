@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from 'shared';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
+import { useVoiceChat } from './hooks/useVoiceChat';
 import { BrandLogo } from './components/BrandLogo';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
@@ -22,7 +23,10 @@ import {
   EyeOff,
   LogOut,
   Menu,
+  Mic,
+  MicOff,
   Moon,
+  PhoneOff,
   PlusCircle,
   RotateCw,
   ScrollText,
@@ -152,10 +156,37 @@ export function App() {
     quickMatchDiscard,
     spectatePlayer,
     toggleAllowSpectate,
+    sendVoiceJoin,
+    sendVoiceLeave,
+    sendVoiceMute,
+    sendVoiceSignal,
+    voicePeers,
+    incomingVoiceSignal,
+    addToast,
     leaveRoom,
     chatBubbles,
     sendChat,
   } = useGameSocket(roomCode);
+
+  // Peer-to-peer WebRTC voice chat (signaled via RoomDO WebSocket)
+  const voice = useVoiceChat({
+    myPlayerId,
+    voicePeers,
+    sendVoiceJoin,
+    sendVoiceLeave,
+    sendVoiceMute,
+    sendVoiceSignal,
+    incomingSignal: incomingVoiceSignal,
+    onToast: addToast,
+  });
+
+  const voicePeerMap = useMemo(() => {
+    const map = new Map<string, { muted: boolean }>();
+    for (const p of voicePeers) {
+      map.set(p.playerId, { muted: p.muted });
+    }
+    return map;
+  }, [voicePeers]);
 
   // Synchronize URL when roomCode changes
   useEffect(() => {
@@ -226,6 +257,7 @@ export function App() {
   };
 
   const handleLeaveRoom = () => {
+    voice.leaveVoice();
     leaveRoom();
     setRoomCode(null);
     setHasSubmittedJoin(false);
@@ -330,7 +362,7 @@ export function App() {
           )}
         </div>
 
-        {/* Right Controls: Optional Exit Landscape Pill + Options Dropdown Menu */}
+        {/* Right Controls: Optional Exit Landscape Pill + Quick Voice Button + Options Dropdown Menu */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {isLandscapeMode && isMobilePortrait && (
             <button
@@ -343,11 +375,49 @@ export function App() {
               <span>Exit</span>
             </button>
           )}
+
+          {/* One-tap Voice Chat button (Join or Mute/Unmute) */}
+          {roomCode && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!voice.isInVoice) {
+                  voice.joinVoice();
+                } else {
+                  voice.toggleMute();
+                }
+              }}
+              disabled={voice.isVoiceBusy || !isConnected}
+              className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                voice.isInVoice
+                  ? voice.isMuted
+                    ? 'bg-rose-950/80 hover:bg-rose-900 text-rose-300 border-rose-500/60'
+                    : voice.speakingPlayerIds.includes(myPlayerId || '')
+                    ? 'bg-emerald-600 text-white border-emerald-300 ring-2 ring-emerald-400/60'
+                    : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/60'
+                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700'
+              }`}
+              title={
+                !voice.isInVoice
+                  ? 'Join Voice Chat'
+                  : voice.isMuted
+                  ? 'Unmute Microphone'
+                  : 'Mute Microphone'
+              }
+            >
+              {voice.isInVoice && voice.isMuted ? (
+                <MicOff className="w-4 h-4" />
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
+            </button>
+          )}
+
           <div className="relative flex-shrink-0" ref={navMenuRef}>
           <button
             type="button"
             onClick={() => setShowNavMenu((prev) => !prev)}
-            className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+            className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
               showNavMenu
                 ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
                 : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
@@ -357,7 +427,7 @@ export function App() {
             title="Game options & menu"
           >
             <Menu className="w-4 h-4" />
-            <span className="hidden xs:inline sm:inline">Menu</span>
+            <span className="hidden sm:inline">Menu</span>
             {sound.muted && (
               <span className="w-1.5 h-1.5 rounded-full bg-rose-400" title="Sound muted" />
             )}
@@ -369,6 +439,76 @@ export function App() {
               role="menu"
               className="absolute right-0 top-full mt-1.5 w-52 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
+              {/* Voice Chat Controls */}
+              {roomCode && (
+                <>
+                  {!voice.isInVoice ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        voice.joinVoice();
+                        setShowNavMenu(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <Mic className="w-4 h-4 text-emerald-400" />
+                        <span>Join Voice Chat</span>
+                      </span>
+                      {voicePeers.length > 0 && (
+                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.5 rounded">
+                          {voicePeers.length} live
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          voice.toggleMute();
+                          setShowNavMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                      >
+                        <span className="flex items-center space-x-2.5">
+                          {voice.isMuted ? (
+                            <MicOff className="w-4 h-4 text-rose-400" />
+                          ) : (
+                            <Mic className="w-4 h-4 text-emerald-400" />
+                          )}
+                          <span>{voice.isMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            voice.isMuted
+                              ? 'text-rose-300 bg-rose-500/20'
+                              : 'text-emerald-300 bg-emerald-500/20'
+                          }`}
+                        >
+                          {voice.isMuted ? 'MUTED' : 'LIVE'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          voice.leaveVoice();
+                          setShowNavMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-950/50 flex items-center space-x-2.5 transition cursor-pointer"
+                      >
+                        <PhoneOff className="w-4 h-4" />
+                        <span>Leave Voice Chat</span>
+                      </button>
+                    </>
+                  )}
+                  <div className="my-1 border-t border-slate-800" />
+                </>
+              )}
+
               {/* Landscape Toggle */}
               <button
                 type="button"
@@ -648,6 +788,8 @@ export function App() {
               isHost={gameState.isHost}
               myPlayerId={gameState.myId}
               chatBubbles={chatBubbles}
+              voicePeers={voicePeers}
+              speakingPlayerIds={voice.speakingPlayerIds}
               onSendChat={sendChat}
               onUpdateSettings={updateSettings}
               onClaimHost={claimHost}
@@ -661,27 +803,33 @@ export function App() {
             {/* Top Players Row (wraps cleanly, zero horizontal overflow) + Separate Spectators Strip */}
             <div className="relative z-40 w-full max-w-4xl mx-auto flex-shrink-0">
               <div className="w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-1 py-0.5">
-                {opponentPlayers.map((opp) => (
-                  <OpponentView
-                    key={opp.id}
-                    player={opp}
-                    isCurrentTurn={opp.id === gameState.currentTurnPlayerId}
-                    isDealer={false}
-                    turnTimeRemaining={
-                      opp.id === gameState.currentTurnPlayerId
-                        ? gameState.turnTimeRemaining
-                        : null
-                    }
-                    canSpectate={gameState.isEliminated || gameState.isSpectator}
-                    isSpectateLocked={Boolean(gameState.spectatingPlayerId)}
-                    isBeingSpectated={gameState.spectatingPlayerId === opp.id}
-                    onSpectate={() => {
-                      if (!gameState.spectatingPlayerId) {
-                        spectatePlayer(opp.id);
+                {opponentPlayers.map((opp) => {
+                  const vp = voicePeerMap.get(opp.id);
+                  return (
+                    <OpponentView
+                      key={opp.id}
+                      player={opp}
+                      isCurrentTurn={opp.id === gameState.currentTurnPlayerId}
+                      isDealer={false}
+                      turnTimeRemaining={
+                        opp.id === gameState.currentTurnPlayerId
+                          ? gameState.turnTimeRemaining
+                          : null
                       }
-                    }}
-                  />
-                ))}
+                      canSpectate={gameState.isEliminated || gameState.isSpectator}
+                      isSpectateLocked={Boolean(gameState.spectatingPlayerId)}
+                      isBeingSpectated={gameState.spectatingPlayerId === opp.id}
+                      isInVoice={Boolean(vp)}
+                      isVoiceMuted={Boolean(vp?.muted)}
+                      isSpeaking={voice.speakingPlayerIds.includes(opp.id)}
+                      onSpectate={() => {
+                        if (!gameState.spectatingPlayerId) {
+                          spectatePlayer(opp.id);
+                        }
+                      }}
+                    />
+                  );
+                })}
               </div>
 
               {/* Separate Compact Spectators Indicator */}
@@ -690,19 +838,32 @@ export function App() {
                   <span className="text-sky-300/80 font-semibold whitespace-nowrap">
                     👁️ Watching:
                   </span>
-                  {roomSpectators.map((spec) => (
-                    <span
-                      key={spec.id}
-                      className={`px-1.5 py-0.2 rounded-full border whitespace-nowrap ${
-                        spec.id === gameState.myId
-                          ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
-                          : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
-                      }`}
-                    >
-                      {spec.name}
-                      {spec.id === gameState.myId ? ' (You)' : ''}
-                    </span>
-                  ))}
+                  {roomSpectators.map((spec) => {
+                    const vp = voicePeerMap.get(spec.id);
+                    const isSpeaking = voice.speakingPlayerIds.includes(spec.id);
+                    return (
+                      <span
+                        key={spec.id}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full border whitespace-nowrap ${
+                          isSpeaking
+                            ? 'bg-emerald-900/80 text-emerald-200 border-emerald-400 ring-1 ring-emerald-400'
+                            : spec.id === gameState.myId
+                            ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
+                            : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                        }`}
+                      >
+                        {vp && (
+                          vp.muted
+                            ? <MicOff className="w-2.5 h-2.5 text-rose-400" />
+                            : <Mic className={`w-2.5 h-2.5 ${isSpeaking ? 'text-emerald-300' : 'text-sky-400'}`} />
+                        )}
+                        <span>
+                          {spec.name}
+                          {spec.id === gameState.myId ? ' (You)' : ''}
+                        </span>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
 
