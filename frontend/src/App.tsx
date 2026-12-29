@@ -38,6 +38,7 @@ import {
   RotateCw,
   ScrollText,
   Sun,
+  Timer,
   Trophy,
   User,
   UserX,
@@ -839,6 +840,51 @@ export function App() {
                   <BookOpen className="w-4 h-4 text-indigo-400" />
                   <span>Game Rules</span>
                 </button>
+
+                {/* Turn Timer (Host-only, live editable mid-match) */}
+                {roomCode && gameState?.isHost && gameState.status !== 'lobby' && (
+                  <div className="px-3.5 py-2 border-y border-slate-800/80 my-1 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                      <span className="flex items-center space-x-2">
+                        <Timer className={`w-4 h-4 ${gameState.settings.turnTimerSeconds > 0 ? 'text-amber-400' : 'text-slate-400'}`} />
+                        <span>Turn Timer</span>
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          gameState.settings.turnTimerSeconds > 0
+                            ? 'text-amber-300 bg-amber-500/20'
+                            : 'text-slate-400 bg-slate-800'
+                        }`}
+                      >
+                        {gameState.settings.turnTimerSeconds > 0
+                          ? `${gameState.settings.turnTimerSeconds}s`
+                          : 'OFF'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {[0, 15, 30, 45, 60].map((secs) => {
+                        const active = gameState.settings.turnTimerSeconds === secs;
+                        return (
+                          <button
+                            key={secs}
+                            type="button"
+                            onClick={() => {
+                              updateSettings({ turnTimerSeconds: secs });
+                              setShowNavMenu(false);
+                            }}
+                            className={`py-1 rounded text-[10px] font-bold transition cursor-pointer ${
+                              active
+                                ? 'bg-amber-500 text-slate-950 shadow'
+                                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {secs === 0 ? 'Off' : `${secs}s`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Manage Players (Host-only) */}
                 {roomCode && gameState?.isHost && (

@@ -694,8 +694,44 @@ export class RoomDO extends DurableObject<Env> {
     player: PlayerInternal,
     newSettings: Partial<GameSettings>
   ): Promise<void> {
+    // Allow host to toggle/update Turn Timer mid-match without unlocking other rules
     if (this.state.status !== 'lobby') {
-      this.sendError(ws, 'Settings can only be changed in the lobby.');
+      const keys = Object.keys(newSettings);
+      const isTimerOnly = keys.length === 1 && keys[0] === 'turnTimerSeconds';
+      if (!isTimerOnly) {
+        this.sendError(ws, 'Only the Turn Timer can be changed during a match.');
+        return;
+      }
+      if (!player.isHost) {
+        this.sendError(ws, 'Only the host can change the turn timer.');
+        return;
+      }
+
+      const raw = Number(newSettings.turnTimerSeconds);
+      const allowedTimers = [0, 15, 30, 45, 60];
+      if (!allowedTimers.includes(raw)) {
+        this.sendError(ws, 'Invalid turn timer value.');
+        return;
+      }
+
+      this.state.settings.turnTimerSeconds = raw;
+      if (this.state.status === 'playing') {
+        this.setTurnTimer();
+        this.state.actionSeq++;
+      }
+
+      const msgText =
+        raw > 0
+          ? `⏱️ ${player.name} turned Turn Timer ON (${raw}s).`
+          : `⏱️ ${player.name} turned Turn Timer OFF.`;
+      this.addLog(msgText, 'system');
+      await this.saveState();
+      this.broadcastSync();
+      this.broadcastMessage({
+        type: 'toast',
+        message: raw > 0 ? `Host set Turn Timer to ${raw}s` : 'Host turned Turn Timer OFF',
+        variant: 'info',
+      });
       return;
     }
 
