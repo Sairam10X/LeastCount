@@ -193,17 +193,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   sub={stats && stats.roundsPlayed > 0 ? `${stats.totalPoints} pts / ${stats.roundsPlayed}R` : undefined}
                 />
                 <StatCard
-                  label="Best (Least) Score"
+                  label="Best Match Score"
                   value={
-                    stats?.bestRoundScore !== null && stats?.bestRoundScore !== undefined
-                      ? stats.bestRoundScore
-                      : stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
+                    stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
                       ? stats.bestMatchScore
                       : '—'
                   }
                   sub={
-                    stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
-                      ? `Best match: ${stats.bestMatchScore}`
+                    stats?.bestRoundScore !== null && stats?.bestRoundScore !== undefined
+                      ? `Best round: ${stats.bestRoundScore}`
                       : undefined
                   }
                   accent="text-emerald-300"

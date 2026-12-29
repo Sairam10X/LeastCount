@@ -141,17 +141,15 @@ export const PlayerStatsModal: React.FC<PlayerStatsModalProps> = ({ userId, onCl
                   }
                 />
                 <MiniStat
-                  label="Best (Least) Score"
+                  label="Best Match Score"
                   value={
-                    stats?.bestRoundScore !== null && stats?.bestRoundScore !== undefined
-                      ? stats.bestRoundScore
-                      : stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
+                    stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
                       ? stats.bestMatchScore
                       : '—'
                   }
                   sub={
-                    stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
-                      ? `Best match: ${stats.bestMatchScore}`
+                    stats?.bestRoundScore !== null && stats?.bestRoundScore !== undefined
+                      ? `Best round: ${stats.bestRoundScore}`
                       : undefined
                   }
                   accent="text-emerald-300"
