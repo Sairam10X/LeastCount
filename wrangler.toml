@@ -20,11 +20,7 @@ bindings = [
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
-# Create your D1 database with:
-#   npx wrangler d1 create leastcount-db
-# Then replace database_id below and run:
-#   npx wrangler d1 execute leastcount-db --remote --file=worker/migrations/0001_init.sql
 [[d1_databases]]
 binding = "DB"
 database_name = "leastcount-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "2ab3fa34-8680-4768-8863-9f77a3a156a7"
