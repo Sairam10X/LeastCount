@@ -292,11 +292,24 @@ export async function getAuthenticatedUser(
 }
 
 export async function getUserStats(db: D1Database, userId: string): Promise<UserStats> {
-  const row = await db
-    .prepare('SELECT * FROM user_stats WHERE user_id = ?')
-    .bind(userId)
-    .first<Record<string, unknown>>();
-  return mapStatsRow(userId, row);
+  const [row, bestRoundRow] = await Promise.all([
+    db
+      .prepare('SELECT * FROM user_stats WHERE user_id = ?')
+      .bind(userId)
+      .first<Record<string, unknown>>(),
+    db
+      .prepare(
+        'SELECT MIN(lowest_round_score) AS best_round_score FROM match_players WHERE user_id = ?'
+      )
+      .bind(userId)
+      .first<Record<string, unknown>>(),
+  ]);
+  const stats = mapStatsRow(userId, row);
+  stats.bestRoundScore =
+    bestRoundRow?.best_round_score === null || bestRoundRow?.best_round_score === undefined
+      ? null
+      : Number(bestRoundRow.best_round_score);
+  return stats;
 }
 
 export async function getUserMatchHistory(
@@ -396,11 +409,13 @@ export async function getLeaderboard(
          u.id AS user_id, u.username, u.display_name, u.avatar_emoji,
          COALESCE(s.games_played, 0) AS games_played,
          COALESCE(s.games_won, 0) AS games_won,
+         COALESCE(s.rounds_played, 0) AS rounds_played,
          COALESCE(s.rounds_won, 0) AS rounds_won,
          COALESCE(s.successful_shows, 0) AS successful_shows,
          COALESCE(s.shows_called, 0) AS shows_called,
          COALESCE(s.total_points, 0) AS total_points,
          s.best_match_score,
+         (SELECT MIN(mp.lowest_round_score) FROM match_players mp WHERE mp.user_id = u.id) AS best_round_score,
          COALESCE(s.current_win_streak, 0) AS current_win_streak,
          COALESCE(s.best_win_streak, 0) AS best_win_streak
        FROM users u
@@ -409,7 +424,7 @@ export async function getLeaderboard(
        ORDER BY
          COALESCE(s.games_won, 0) DESC,
          (CAST(COALESCE(s.games_won, 0) AS REAL) / MAX(1, COALESCE(s.games_played, 0))) DESC,
-         (CAST(COALESCE(s.total_points, 0) AS REAL) / MAX(1, COALESCE(s.games_played, 0))) ASC,
+         (CAST(COALESCE(s.total_points, 0) AS REAL) / MAX(1, COALESCE(s.rounds_played, 0))) ASC,
          COALESCE(s.games_played, 0) DESC
        LIMIT 100`
     )
@@ -418,6 +433,7 @@ export async function getLeaderboard(
   const entries: LeaderboardEntry[] = (rowsResult.results || []).map((r, index) => {
     const gamesPlayed = Number(r.games_played || 0);
     const gamesWon = Number(r.games_won || 0);
+    const roundsPlayed = Number(r.rounds_played || 0);
     const totalPoints = Number(r.total_points || 0);
     return {
       rank: index + 1,
@@ -428,14 +444,20 @@ export async function getLeaderboard(
       gamesPlayed,
       gamesWon,
       winRate: gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0,
+      roundsPlayed,
       roundsWon: Number(r.rounds_won || 0),
       successfulShows: Number(r.successful_shows || 0),
       showsCalled: Number(r.shows_called || 0),
       avgMatchScore: gamesPlayed > 0 ? Math.round((totalPoints / gamesPlayed) * 10) / 10 : 0,
+      avgRoundScore: roundsPlayed > 0 ? Math.round((totalPoints / roundsPlayed) * 10) / 10 : 0,
       bestMatchScore:
         r.best_match_score === null || r.best_match_score === undefined
           ? null
           : Number(r.best_match_score),
+      bestRoundScore:
+        r.best_round_score === null || r.best_round_score === undefined
+          ? null
+          : Number(r.best_round_score),
       currentWinStreak: Number(r.current_win_streak || 0),
       bestWinStreak: Number(r.best_win_streak || 0),
     };

@@ -67,9 +67,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     stats && stats.gamesPlayed > 0
       ? Math.round((stats.gamesWon / stats.gamesPlayed) * 100)
       : 0;
-  const avgScore =
-    stats && stats.gamesPlayed > 0
-      ? Math.round((stats.totalPoints / stats.gamesPlayed) * 10) / 10
+  const avgRoundScore =
+    stats && stats.roundsPlayed > 0
+      ? Math.round((stats.totalPoints / stats.roundsPlayed) * 10) / 10
       : 0;
   const showAccuracy =
     stats && stats.showsCalled > 0
@@ -185,10 +185,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   value={stats?.wrongShows ?? 0}
                   accent="text-rose-400"
                 />
-                <StatCard label="Avg Match Score" value={stats && stats.gamesPlayed > 0 ? avgScore : '—'} />
                 <StatCard
-                  label="Best Match Score"
-                  value={stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined ? stats.bestMatchScore : '—'}
+                  label="Avg Round Score"
+                  value={stats && stats.roundsPlayed > 0 ? avgRoundScore : '—'}
+                  sub={stats && stats.roundsPlayed > 0 ? `${stats.totalPoints} pts / ${stats.roundsPlayed}R` : undefined}
+                />
+                <StatCard
+                  label="Best (Least) Score"
+                  value={
+                    stats?.bestRoundScore !== null && stats?.bestRoundScore !== undefined
+                      ? stats.bestRoundScore
+                      : stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
+                      ? stats.bestMatchScore
+                      : '—'
+                  }
+                  sub={
+                    stats?.bestMatchScore !== null && stats?.bestMatchScore !== undefined
+                      ? `Best match: ${stats.bestMatchScore}`
+                      : undefined
+                  }
                   accent="text-emerald-300"
                 />
                 <StatCard

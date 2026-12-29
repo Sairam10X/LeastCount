@@ -203,6 +203,7 @@ export interface UserStats {
   wrongShows: number;
   totalPoints: number;
   bestMatchScore: number | null;
+  bestRoundScore?: number | null;
   currentWinStreak: number;
   bestWinStreak: number;
   lastPlayedAt: number | null;
@@ -250,11 +251,14 @@ export interface LeaderboardEntry {
   gamesPlayed: number;
   gamesWon: number;
   winRate: number;
+  roundsPlayed?: number;
   roundsWon: number;
   successfulShows: number;
   showsCalled: number;
   avgMatchScore: number;
+  avgRoundScore?: number;
   bestMatchScore: number | null;
+  bestRoundScore?: number | null;
   currentWinStreak: number;
   bestWinStreak: number;
 }
