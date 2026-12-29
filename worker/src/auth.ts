@@ -444,6 +444,7 @@ export async function getLeaderboard(
       gamesPlayed,
       gamesWon,
       winRate: gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0,
+      roundWinRate: roundsPlayed > 0 ? Math.round((Number(r.rounds_won || 0) / roundsPlayed) * 100) : 0,
       roundsPlayed,
       roundsWon: Number(r.rounds_won || 0),
       successfulShows: Number(r.successful_shows || 0),

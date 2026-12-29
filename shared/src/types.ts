@@ -251,6 +251,7 @@ export interface LeaderboardEntry {
   gamesPlayed: number;
   gamesWon: number;
   winRate: number;
+  roundWinRate?: number;
   roundsPlayed?: number;
   roundsWon: number;
   successfulShows: number;

@@ -64,7 +64,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               <span>
                 <strong className="text-emerald-400">{myRank.gamesWon}</strong>W / {myRank.gamesPlayed}G
               </span>
-              <span className="text-amber-300 font-bold">{myRank.winRate}%</span>
+              <span className="text-amber-300 font-bold">
+                {myRank.roundWinRate ?? myRank.winRate}% R
+              </span>
               <span className="hidden sm:inline text-slate-400">
                 Avg/R {myRank.avgRoundScore ?? myRank.avgMatchScore}
               </span>
@@ -87,7 +89,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 <span className="col-span-1">#</span>
                 <span className="col-span-5">Player</span>
                 <span className="col-span-2 text-right">Wins</span>
-                <span className="col-span-2 text-right">Win %</span>
+                <span className="col-span-2 text-right">Rnd %</span>
                 <span className="col-span-2 text-right">Avg/Rnd</span>
               </div>
               {entries.map((entry) => {
@@ -131,7 +133,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                       {entry.gamesWon}
                     </span>
                     <span className="col-span-2 text-right font-mono font-bold text-amber-300">
-                      {entry.winRate}%
+                      {entry.roundWinRate ?? entry.winRate}%
                     </span>
                     <span className="col-span-2 text-right font-mono text-slate-300">
                       {entry.avgRoundScore ?? entry.avgMatchScore}

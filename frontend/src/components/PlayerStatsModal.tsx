@@ -49,9 +49,9 @@ export const PlayerStatsModal: React.FC<PlayerStatsModalProps> = ({ userId, onCl
 
   if (!userId) return null;
 
-  const winRate =
-    stats && stats.gamesPlayed > 0
-      ? Math.round((stats.gamesWon / stats.gamesPlayed) * 100)
+  const roundWinRate =
+    stats && stats.roundsPlayed > 0
+      ? Math.round((stats.roundsWon / stats.roundsPlayed) * 100)
       : 0;
   const avgRoundScore =
     stats && stats.roundsPlayed > 0
@@ -122,7 +122,12 @@ export const PlayerStatsModal: React.FC<PlayerStatsModalProps> = ({ userId, onCl
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <MiniStat label="Games Played" value={stats?.gamesPlayed ?? 0} />
                 <MiniStat label="Wins" value={stats?.gamesWon ?? 0} accent="text-emerald-400" />
-                <MiniStat label="Win Rate" value={`${winRate}%`} accent="text-amber-300" />
+                <MiniStat
+                  label="Round Win Rate"
+                  value={`${roundWinRate}%`}
+                  sub={stats && stats.roundsPlayed > 0 ? `${stats.roundsWon}/${stats.roundsPlayed} rounds` : undefined}
+                  accent="text-amber-300"
+                />
                 <MiniStat label="Rounds Won" value={stats?.roundsWon ?? 0} />
                 <MiniStat
                   label="Show Accuracy"
