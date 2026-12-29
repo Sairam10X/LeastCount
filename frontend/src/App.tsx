@@ -841,8 +841,8 @@ export function App() {
                   <span>Game Rules</span>
                 </button>
 
-                {/* Turn Timer (Host-only, live editable mid-match) */}
-                {roomCode && gameState?.isHost && gameState.status !== 'lobby' && (
+                {/* Turn Timer (all seated players, live editable mid-match) */}
+                {roomCode && gameState && !gameState.isSpectator && gameState.status !== 'lobby' && (
                   <div className="px-3.5 py-2 border-y border-slate-800/80 my-1 space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
                       <span className="flex items-center space-x-2">
