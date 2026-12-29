@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS } from 'shared';
+import { DEFAULT_SETTINGS, UserProfile, UserStats } from 'shared';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
 import { useVoiceChat } from './hooks/useVoiceChat';
 import { BrandLogo } from './components/BrandLogo';
+import { AuthScreen } from './components/AuthScreen';
+import { ProfileModal } from './components/ProfileModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { fetchMe, logoutAccount } from './utils/api';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
 import { GameTable } from './components/GameTable';
@@ -32,6 +36,8 @@ import {
   RotateCw,
   ScrollText,
   Sun,
+  Trophy,
+  User,
   UserX,
   Users,
   Volume2,
@@ -64,18 +70,43 @@ export function App() {
 
   const [roomCode, setRoomCode] = useState<string | null>(() => parseRoomCodeFromUrl());
 
+  const [authUser, setAuthUser] = useState<UserProfile | null>(null);
+  const [authStats, setAuthStats] = useState<UserStats | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState<boolean>(false);
+
   const [playerName, setPlayerName] = useState<string>(() => getStoredPlayerName() || '');
   const [joinLinkNameInput, setJoinLinkNameInput] = useState<string>(() => getStoredPlayerName() || '');
   const [joinCodeInput, setJoinCodeInput] = useState<string>('');
   const [joinAsSpectator, setJoinAsSpectator] = useState<boolean>(false);
   const [hasSubmittedJoin, setHasSubmittedJoin] = useState<boolean>(false);
-  const [needsJoinPrompt, setNeedsJoinPrompt] = useState<boolean>(() => {
-    const urlCode = parseRoomCodeFromUrl();
-    if (!urlCode) return false;
-    const hasSession = Boolean(getStoredSession(urlCode)?.sessionToken);
-    const hasName = Boolean(getStoredPlayerName().trim());
-    return !hasSession && !hasName;
-  });
+  const [needsJoinPrompt, setNeedsJoinPrompt] = useState<boolean>(false);
+
+  // Restore authenticated session on startup
+  useEffect(() => {
+    let active = true;
+    fetchMe()
+      .then((res) => {
+        if (!active) return;
+        setAuthUser(res.user);
+        setAuthStats(res.stats);
+        setPlayerName(res.user.displayName);
+        setJoinLinkNameInput(res.user.displayName);
+        saveStoredPlayerName(res.user.displayName);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthUser(null);
+        setAuthStats(null);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // UI state
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -200,7 +231,7 @@ export function App() {
     leaveRoom,
     chatBubbles,
     sendChat,
-  } = useGameSocket(roomCode);
+  } = useGameSocket(roomCode, Boolean(authUser));
 
   // Peer-to-peer WebRTC voice chat (signaled via RoomDO WebSocket)
   const voice = useVoiceChat({
@@ -232,13 +263,25 @@ export function App() {
     }
   }, [roomCode]);
 
-  // Auto-join if roomCode and playerName exist and not waiting on the link-join name prompt
+  // Auto-join if authenticated and roomCode is set
   useEffect(() => {
-    if (isConnected && roomCode && playerName.trim() && !hasSubmittedJoin && !needsJoinPrompt) {
-      join(playerName.trim(), joinAsSpectator);
+    if (authUser && isConnected && roomCode && !hasSubmittedJoin && !needsJoinPrompt) {
+      join(authUser.displayName, joinAsSpectator);
       setHasSubmittedJoin(true);
     }
-  }, [isConnected, roomCode, playerName, hasSubmittedJoin, needsJoinPrompt, join, joinAsSpectator]);
+  }, [authUser, isConnected, roomCode, hasSubmittedJoin, needsJoinPrompt, join, joinAsSpectator]);
+
+  // Refresh cached account stats whenever a match finishes
+  useEffect(() => {
+    if (authUser && gameState?.status === 'game_over') {
+      const timer = window.setTimeout(() => {
+        fetchMe()
+          .then((res) => setAuthStats(res.stats))
+          .catch(() => {});
+      }, 600);
+      return () => window.clearTimeout(timer);
+    }
+  }, [authUser, gameState?.status, gameState?.roomCode]);
 
   // Audio & haptic vibration cues when player's turn arrives
   const wasMyTurnRef = useRef<boolean>(false);
@@ -269,8 +312,36 @@ export function App() {
   }, [gameState?.turnPhase, gameState?.status]);
 
   // Handlers
+  const handleAuthenticated = (user: UserProfile, stats: UserStats) => {
+    setAuthUser(user);
+    setAuthStats(stats);
+    setPlayerName(user.displayName);
+    setJoinLinkNameInput(user.displayName);
+    saveStoredPlayerName(user.displayName);
+    setNeedsJoinPrompt(false);
+    setHasSubmittedJoin(false);
+  };
+
+  const handleLogout = async () => {
+    try {
+      voice.leaveVoice();
+      if (roomCode) {
+        leaveRoom();
+      }
+      await logoutAccount();
+    } catch {}
+    setAuthUser(null);
+    setAuthStats(null);
+    setShowProfileModal(false);
+    setShowLeaderboardModal(false);
+    setShowNavMenu(false);
+    setRoomCode(null);
+    setHasSubmittedJoin(false);
+    setSelectedCardIds([]);
+  };
+
   const handleCreateRoom = () => {
-    const clean = playerName.trim();
+    const clean = (authUser?.displayName || playerName).trim();
     if (!clean) return;
     saveStoredPlayerName(clean);
     setJoinLinkNameInput(clean);
@@ -288,7 +359,7 @@ export function App() {
   };
 
   const handleJoinRoom = () => {
-    const clean = playerName.trim();
+    const clean = (authUser?.displayName || playerName).trim();
     const cleanCode = joinCodeInput.trim().toUpperCase();
     if (!clean || !cleanCode) return;
     saveStoredPlayerName(clean);
@@ -656,6 +727,39 @@ export function App() {
                   </button>
                 )}
 
+                {/* Profile & Leaderboard (when signed in) */}
+                {authUser && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileModal(true);
+                        setShowNavMenu(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                    >
+                      <User className="w-4 h-4 text-emerald-400" />
+                      <span className="truncate">
+                        {authUser.avatarEmoji} {authUser.displayName} (Stats)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowLeaderboardModal(true);
+                        setShowNavMenu(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                    >
+                      <Trophy className="w-4 h-4 text-amber-400" />
+                      <span>Leaderboard</span>
+                    </button>
+                    <div className="my-1 border-t border-slate-800" />
+                  </>
+                )}
+
                 {/* Rules */}
                 <button
                   type="button"
@@ -725,6 +829,19 @@ export function App() {
                     </button>
                   </>
                 )}
+
+                {/* Sign Out */}
+                {authUser && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLogout}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center space-x-2.5 transition cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 text-slate-400" />
+                    <span>Sign Out</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -762,11 +879,22 @@ export function App() {
 
       {/* MAIN VIEW CONTENT */}
       <main className="flex-1 flex flex-col min-h-0 w-full max-w-full overflow-hidden">
-        {!roomCode ? (
+        {authLoading ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-3" />
+            <p className="text-xs text-slate-300 font-semibold">Checking account session...</p>
+          </div>
+        ) : !authUser ? (
+          /* Mandatory Sign In / Sign Up Gate (No Guest Mode) */
+          <AuthScreen
+            invitedRoomCode={roomCode}
+            onAuthenticated={handleAuthenticated}
+          />
+        ) : !roomCode ? (
           /* HOME SCREEN: Create / Join Game */
           <div className="flex-1 overflow-y-auto flex items-center justify-center p-4">
             <div className="w-full max-w-md bg-slate-900/90 border border-slate-700/80 rounded-2xl shadow-2xl p-6 sm:p-8 backdrop-blur-md">
-              <div className="text-center mb-6">
+              <div className="text-center mb-5">
                 <BrandLogo className="w-16 h-16 mx-auto shadow-xl mb-3 rounded-2xl" />
                 <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                   Least Count
@@ -776,27 +904,47 @@ export function App() {
                 </p>
               </div>
 
-              {/* Player Name Input */}
-              <div className="mb-4">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Your Display Name
-                </label>
-                <input
-                  type="text"
-                  maxLength={18}
-                  placeholder="e.g. Maya"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+              {/* Signed-In Profile Card */}
+              <div className="mb-4 p-3 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-600 flex items-center justify-center text-2xl flex-shrink-0">
+                    {authUser.avatarEmoji}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-white truncate">{authUser.displayName}</div>
+                    <div className="text-[11px] text-slate-400 font-mono truncate">
+                      @{authUser.username}
+                      {authStats ? ` · ${authStats.gamesWon}W / ${authStats.gamesPlayed}G` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowProfileModal(true)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer"
+                    title="Profile & Stats"
+                  >
+                    <User className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="hidden sm:inline">Stats</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLeaderboardModal(true)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer"
+                    title="Leaderboard"
+                  >
+                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="hidden sm:inline">Rank</span>
+                  </button>
+                </div>
               </div>
 
               {/* Action Buttons */}
               <div className="space-y-4">
                 <button
                   onClick={handleCreateRoom}
-                  disabled={!playerName.trim()}
-                  className="w-full py-3 rounded-xl font-black text-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-lg shadow-emerald-600/30 ring-1 ring-emerald-400 transition active:scale-98 flex items-center justify-center space-x-2"
+                  className="w-full py-3 rounded-xl font-black text-sm bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30 ring-1 ring-emerald-400 transition active:scale-98 flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>CREATE NEW GAME</span>
@@ -821,8 +969,8 @@ export function App() {
                   />
                   <button
                     onClick={handleJoinRoom}
-                    disabled={!playerName.trim() || !joinCodeInput.trim()}
-                    className="px-5 py-2 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white shadow-lg transition active:scale-98"
+                    disabled={!joinCodeInput.trim()}
+                    className="px-5 py-2 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white shadow-lg transition active:scale-98 cursor-pointer"
                   >
                     JOIN
                   </button>
@@ -898,12 +1046,12 @@ export function App() {
                 👤
               </div>
               <div>
-                <h3 className="text-lg font-black text-white">Name Already in Room</h3>
+                <h3 className="text-lg font-black text-white">Already Seated in Room</h3>
                 <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                  There is already a player named{' '}
-                  <strong className="text-emerald-400">{nameConflict.playerName}</strong> in room{' '}
+                  Your account{' '}
+                  <strong className="text-emerald-400">{nameConflict.playerName}</strong> is already seated in room{' '}
                   <strong className="font-mono text-white">{roomCode}</strong>.
-                  Do you want to take over their seat or join as a spectator?
+                  Do you want to take over your seat on this device or join as a spectator?
                 </p>
                 {nameConflict.isExistingConnected && (
                   <p className="text-[11px] text-amber-300 mt-1.5">
@@ -1234,6 +1382,30 @@ export function App() {
         onClose={() => setShowActivityLog(false)}
         logs={gameState?.activityLog || []}
       />
+
+      {authUser && (
+        <>
+          <ProfileModal
+            isOpen={showProfileModal}
+            user={authUser}
+            initialStats={authStats}
+            onClose={() => setShowProfileModal(false)}
+            onUserUpdated={(updated) => {
+              setAuthUser(updated);
+              setPlayerName(updated.displayName);
+              setJoinLinkNameInput(updated.displayName);
+              saveStoredPlayerName(updated.displayName);
+            }}
+            onLogout={handleLogout}
+          />
+
+          <LeaderboardModal
+            isOpen={showLeaderboardModal}
+            currentUserId={authUser.id}
+            onClose={() => setShowLeaderboardModal(false)}
+          />
+        </>
+      )}
 
       {/* Host Manage Players Modal */}
       {showManagePlayers && gameState && (

@@ -65,7 +65,9 @@ export type TurnPhase = 'action' | 'draw' | 'ended';
 
 export interface PlayerPublic {
   id: string;
+  userId?: string;
   name: string;
+  avatarEmoji?: string;
   isHost: boolean;
   connected: boolean;
   isSpectator: boolean;
@@ -167,7 +169,94 @@ export interface AuthoritativeGameState {
   activityLog: ActivityLogEntry[];
   actionSeq: number;
   gameWinnerId: string | null;
+  matchId?: string;
+  matchRecorded?: boolean;
+  matchPlayerStats?: Record<string, MatchPlayerStatTracker>;
   lastActiveTimestamp: number;
+}
+
+export interface MatchPlayerStatTracker {
+  roundsWon: number;
+  showsCalled: number;
+  successfulShows: number;
+  wrongShows: number;
+  lowestRoundScore: number | null;
+}
+
+// Account, Profile, Stats, Match History & Leaderboard types
+export interface UserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarEmoji: string;
+  createdAt: number;
+}
+
+export interface UserStats {
+  userId: string;
+  gamesPlayed: number;
+  gamesWon: number;
+  roundsPlayed: number;
+  roundsWon: number;
+  showsCalled: number;
+  successfulShows: number;
+  wrongShows: number;
+  totalPoints: number;
+  bestMatchScore: number | null;
+  currentWinStreak: number;
+  bestWinStreak: number;
+  lastPlayedAt: number | null;
+}
+
+export interface MatchPlayerSummary {
+  userId: string;
+  displayName: string;
+  avatarEmoji: string;
+  finalScore: number;
+  isWinner: boolean;
+  isEliminated: boolean;
+  roundsWon: number;
+  showsCalled: number;
+  successfulShows: number;
+  wrongShows: number;
+  lowestRoundScore: number | null;
+  placement: number;
+}
+
+export interface MatchHistoryEntry {
+  id: string;
+  roomCode: string;
+  winnerUserId: string | null;
+  winnerName: string | null;
+  roundsPlayed: number;
+  singleRoundMode: boolean;
+  targetScore: number;
+  playerCount: number;
+  endReason: 'normal' | 'forfeit';
+  endedAt: number;
+  myPlacement: number;
+  myScore: number;
+  didWin: boolean;
+  didEliminate: boolean;
+  players: MatchPlayerSummary[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarEmoji: string;
+  gamesPlayed: number;
+  gamesWon: number;
+  winRate: number;
+  roundsWon: number;
+  successfulShows: number;
+  showsCalled: number;
+  avgMatchScore: number;
+  bestMatchScore: number | null;
+  currentWinStreak: number;
+  bestWinStreak: number;
 }
 
 /** Sanitized state delivered to an individual client */

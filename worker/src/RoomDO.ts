@@ -24,10 +24,15 @@ import {
   validateShow,
 } from 'shared';
 import { Env } from './index';
+import { recordCompletedMatch, RecordMatchPlayerInput } from './auth';
 
 interface WebSocketAttachment {
   playerId: string;
   sessionToken: string;
+  userId?: string;
+  username?: string;
+  displayName?: string;
+  avatarEmoji?: string;
   voiceJoined?: boolean;
   voiceMuted?: boolean;
 }
@@ -130,10 +135,38 @@ export class RoomDO extends DurableObject<Env> {
     await this.ensureLoaded(roomCode);
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const userId = request.headers.get('X-User-Id') || '';
+      const username = request.headers.get('X-Username') || '';
+      const rawDisplayName = request.headers.get('X-Display-Name') || '';
+      const rawAvatar = request.headers.get('X-Avatar-Emoji') || '';
+      let displayName = username;
+      let avatarEmoji = '🃏';
+      try {
+        if (rawDisplayName) displayName = decodeURIComponent(rawDisplayName);
+      } catch { }
+      try {
+        if (rawAvatar) avatarEmoji = decodeURIComponent(rawAvatar);
+      } catch { }
+
+      if (!userId) {
+        return new Response(JSON.stringify({ error: 'Authentication required.' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
 
       this.ctx.acceptWebSocket(server);
+      this.setAttachment(server, {
+        playerId: '',
+        sessionToken: '',
+        userId,
+        username,
+        displayName,
+        avatarEmoji,
+      });
 
       return new Response(null, {
         status: 101,
@@ -252,7 +285,7 @@ export class RoomDO extends DurableObject<Env> {
     }
 
     const attachment = this.getAttachment(ws);
-    if (!attachment) {
+    if (!attachment || !attachment.playerId) {
       this.sendError(ws, 'You must join first before sending actions.');
       return;
     }
@@ -364,18 +397,34 @@ export class RoomDO extends DurableObject<Env> {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: 'join' }>
   ): Promise<void> {
-    const { playerName, sessionToken, asSpectator, joinMode } = msg;
-    const cleanName = (playerName || 'Player').trim().substring(0, 20);
+    const { sessionToken, asSpectator, joinMode } = msg;
+    const baseAtt = this.getAttachment(ws);
+    if (!baseAtt?.userId) {
+      this.sendError(ws, 'Please sign in to join this room.');
+      try {
+        ws.close(4003, 'Authentication required');
+      } catch { }
+      return;
+    }
 
-    // Check reconnection with sessionToken
+    const authUserId = baseAtt.userId;
+    const authUsername = baseAtt.username || 'player';
+    const authAvatar = baseAtt.avatarEmoji || '🃏';
+    // Always use verified account display name (fallback to username)
+    const cleanName = (baseAtt.displayName || authUsername).trim().substring(0, 20);
+
+    // Check reconnection with sessionToken (must match the authenticated account)
     if (sessionToken) {
-      const existing = this.state.players.find((p) => p.sessionToken === sessionToken);
+      const existing = this.state.players.find(
+        (p) => p.sessionToken === sessionToken && (!p.userId || p.userId === authUserId)
+      );
       if (existing) {
         existing.connected = true;
-        if (cleanName) {
-          existing.name = cleanName;
-        }
+        existing.userId = authUserId;
+        existing.name = cleanName;
+        existing.avatarEmoji = authAvatar;
         this.setAttachment(ws, {
+          ...baseAtt,
           playerId: existing.id,
           sessionToken: existing.sessionToken,
         });
@@ -406,28 +455,34 @@ export class RoomDO extends DurableObject<Env> {
       this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
     }
 
-    // Check for duplicate player name among seated players
-    const sameNamePlayer = this.state.players.find(
-      (p) => !p.isSpectator && p.name.trim().toLowerCase() === cleanName.toLowerCase()
+    // Check if this account (or legacy same-name seated player) already holds a seat
+    const sameAccountPlayer = this.state.players.find(
+      (p) =>
+        !p.isSpectator &&
+        ((p.userId && p.userId === authUserId) ||
+          (!p.userId && p.name.trim().toLowerCase() === cleanName.toLowerCase()))
     );
 
-    if (sameNamePlayer) {
+    if (sameAccountPlayer) {
       if (joinMode === 'takeover') {
         // Rotate session token so the old device cannot reconnect to this seat
         const takenOverToken = `tok-${Math.random().toString(36).substring(2)}-${Date.now().toString(36)}`;
-        sameNamePlayer.sessionToken = takenOverToken;
-        sameNamePlayer.connected = true;
+        sameAccountPlayer.sessionToken = takenOverToken;
+        sameAccountPlayer.connected = true;
+        sameAccountPlayer.userId = authUserId;
+        sameAccountPlayer.name = cleanName;
+        sameAccountPlayer.avatarEmoji = authAvatar;
 
         // Disconnect previous device(s) cleanly without removing/marking seat offline
         const notice: ServerMessage = {
           type: 'session_taken_over',
-          message: `Your session as "${sameNamePlayer.name}" was taken over on another device.`,
+          message: `Your session as "${sameAccountPlayer.name}" was taken over on another device.`,
         };
         const rawNotice = JSON.stringify(notice);
         for (const sock of this.ctx.getWebSockets()) {
           if (sock === ws) continue;
           const att = this.getAttachment(sock);
-          if (att?.playerId === sameNamePlayer.id) {
+          if (att?.playerId === sameAccountPlayer.id) {
             try {
               sock.send(rawNotice);
             } catch { }
@@ -444,7 +499,8 @@ export class RoomDO extends DurableObject<Env> {
         }
 
         this.setAttachment(ws, {
-          playerId: sameNamePlayer.id,
+          ...baseAtt,
+          playerId: sameAccountPlayer.id,
           sessionToken: takenOverToken,
         });
 
@@ -453,13 +509,13 @@ export class RoomDO extends DurableObject<Env> {
         ws.send(
           JSON.stringify({
             type: 'joined',
-            playerId: sameNamePlayer.id,
+            playerId: sameAccountPlayer.id,
             sessionToken: takenOverToken,
             roomCode: this.state.roomCode,
           })
         );
 
-        this.addLog(`${sameNamePlayer.name} took over their seat from another device.`, 'system');
+        this.addLog(`${sameAccountPlayer.name} took over their seat from another device.`, 'system');
         await this.saveState();
         this.broadcastSync();
         this.broadcastVoicePeers();
@@ -470,9 +526,9 @@ export class RoomDO extends DurableObject<Env> {
         // Ask the joining user whether to take over the existing seat or spectate
         const conflictMsg: ServerMessage = {
           type: 'name_conflict',
-          playerName: sameNamePlayer.name,
-          existingPlayerId: sameNamePlayer.id,
-          isExistingConnected: sameNamePlayer.connected,
+          playerName: sameAccountPlayer.name,
+          existingPlayerId: sameAccountPlayer.id,
+          isExistingConnected: sameAccountPlayer.connected,
         };
         ws.send(JSON.stringify(conflictMsg));
         return;
@@ -497,7 +553,9 @@ export class RoomDO extends DurableObject<Env> {
 
     const newPlayer: PlayerInternal = {
       id: newPlayerId,
-      name: (playerName || 'Player').trim().substring(0, 20),
+      userId: authUserId,
+      name: cleanName,
+      avatarEmoji: authAvatar,
       isHost: shouldBeHost,
       connected: true,
       isSpectator: shouldBeSpectator,
@@ -519,6 +577,7 @@ export class RoomDO extends DurableObject<Env> {
     this.ensureHostAssigned();
 
     this.setAttachment(ws, {
+      ...baseAtt,
       playerId: newPlayerId,
       sessionToken: newSessionToken,
     });
@@ -705,6 +764,11 @@ export class RoomDO extends DurableObject<Env> {
       }
     }
 
+    // Record match result in D1 if removing this player ended the match
+    if (this.state.status === 'game_over') {
+      await this.recordMatchToDb('forfeit');
+    }
+
     // Clear the kicked player's socket attachment (prevents double-logging & drops them from voice),
     // send a dedicated `kicked` message (prevents auto-reconnect), and close the socket.
     const kickedNotice: ServerMessage = {
@@ -762,6 +826,9 @@ export class RoomDO extends DurableObject<Env> {
     }
     this.state.roundNumber = 1;
     this.state.gameWinnerId = null;
+    this.state.matchId = crypto.randomUUID();
+    this.state.matchRecorded = false;
+    this.state.matchPlayerStats = {};
 
     // First dealer is host or first active player
     this.state.dealerPlayerId = activePlayers[0].id;
@@ -799,6 +866,9 @@ export class RoomDO extends DurableObject<Env> {
     this.state.status = 'lobby';
     this.state.roundNumber = 1;
     this.state.gameWinnerId = null;
+    this.state.matchId = undefined;
+    this.state.matchRecorded = false;
+    this.state.matchPlayerStats = {};
     this.state.roundResults = null;
     this.state.hands = {};
     this.state.stock = [];
@@ -1177,7 +1247,10 @@ export class RoomDO extends DurableObject<Env> {
       this.state.cutJoker
     );
 
-    // Update player scores
+    // Update player scores & per-match stats tracker
+    if (!this.state.matchPlayerStats) {
+      this.state.matchPlayerStats = {};
+    }
     for (const pr of result.playerResults) {
       const match = this.state.players.find((p) => p.id === pr.playerId);
       if (match) {
@@ -1186,6 +1259,26 @@ export class RoomDO extends DurableObject<Env> {
         if (pr.isEliminated) {
           match.isEliminated = true;
         }
+        const tracker = this.state.matchPlayerStats[match.id] || {
+          roundsWon: 0,
+          showsCalled: 0,
+          successfulShows: 0,
+          wrongShows: 0,
+          lowestRoundScore: null,
+        };
+        if (pr.isWinner) tracker.roundsWon += 1;
+        if (pr.isCaller) {
+          tracker.showsCalled += 1;
+          if (result.isSuccessfulShow) {
+            tracker.successfulShows += 1;
+          } else {
+            tracker.wrongShows += 1;
+          }
+        }
+        if (tracker.lowestRoundScore === null || pr.handTotal < tracker.lowestRoundScore) {
+          tracker.lowestRoundScore = pr.handTotal;
+        }
+        this.state.matchPlayerStats[match.id] = tracker;
       }
     }
 
@@ -1217,6 +1310,7 @@ export class RoomDO extends DurableObject<Env> {
       this.state.gameWinnerId = result.gameWinnerId;
       const gameWinner = this.state.players.find((p) => p.id === result.gameWinnerId);
       this.addLog(`👑 GAME OVER! ${gameWinner?.name || 'Player'} wins the match!`, 'system');
+      await this.recordMatchToDb('normal');
     } else {
       if (canSomeoneRejoinToContinue && result.gameWinnerId) {
         result.gameWinnerId = null;
@@ -1659,6 +1753,71 @@ export class RoomDO extends DurableObject<Env> {
 
     this.broadcastMessage(chatMsg);
     this.addLog(`${player.name}: "${cleanText}"`, 'chat');
+  }
+
+  // --- Persist Completed Match Stats & Leaderboard to D1 ---
+
+  private async recordMatchToDb(endReason: 'normal' | 'forfeit'): Promise<void> {
+    if (!this.env.DB || this.state.matchRecorded) return;
+    if (!this.state.matchId) {
+      this.state.matchId = crypto.randomUUID();
+    }
+
+    const seatedPlayers = this.state.players.filter((p) => !p.isSpectator && Boolean(p.userId));
+    if (seatedPlayers.length === 0) return;
+
+    const winnerPlayer = seatedPlayers.find((p) => p.id === this.state.gameWinnerId) || null;
+    const trackerMap = this.state.matchPlayerStats || {};
+
+    // Rank players: winner first, then non-eliminated before eliminated, then lowest score
+    const sorted = [...seatedPlayers].sort((a, b) => {
+      if (a.id === this.state.gameWinnerId) return -1;
+      if (b.id === this.state.gameWinnerId) return 1;
+      if (a.isEliminated !== b.isEliminated) return a.isEliminated ? 1 : -1;
+      return a.score - b.score;
+    });
+
+    const playersInput: RecordMatchPlayerInput[] = sorted.map((p, idx) => {
+      const tr = trackerMap[p.id] || {
+        roundsWon: 0,
+        showsCalled: 0,
+        successfulShows: 0,
+        wrongShows: 0,
+        lowestRoundScore: null,
+      };
+      return {
+        userId: p.userId as string,
+        displayName: p.name,
+        avatarEmoji: p.avatarEmoji || '🃏',
+        finalScore: p.score,
+        isWinner: p.id === this.state.gameWinnerId,
+        isEliminated: p.isEliminated,
+        roundsWon: tr.roundsWon,
+        showsCalled: tr.showsCalled,
+        successfulShows: tr.successfulShows,
+        wrongShows: tr.wrongShows,
+        lowestRoundScore: tr.lowestRoundScore,
+        placement: idx + 1,
+      };
+    });
+
+    try {
+      await recordCompletedMatch(this.env.DB, {
+        matchId: this.state.matchId,
+        roomCode: this.state.roomCode,
+        winnerUserId: winnerPlayer?.userId || null,
+        winnerName: winnerPlayer?.name || null,
+        roundsPlayed: this.state.roundNumber,
+        singleRoundMode: this.state.settings.singleRoundMode,
+        targetScore: this.state.settings.gameTargetScore,
+        endReason,
+        endedAt: Date.now(),
+        players: playersInput,
+      });
+      this.state.matchRecorded = true;
+    } catch (err) {
+      console.error('Failed to record match stats to D1:', err);
+    }
   }
 
   // --- Broadcasting & Synchronization ---

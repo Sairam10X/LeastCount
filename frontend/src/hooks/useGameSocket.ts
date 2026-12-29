@@ -29,7 +29,7 @@ export interface ChatBubble {
   timestamp: number;
 }
 
-export function useGameSocket(roomCode: string | null) {
+export function useGameSocket(roomCode: string | null, enabled = true) {
   const [gameState, setGameState] = useState<PersonalizedGameState | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
@@ -111,7 +111,7 @@ export function useGameSocket(roomCode: string | null) {
   );
 
   const connect = useCallback(() => {
-    if (!roomCode) return;
+    if (!roomCode || !enabled) return;
     if (socketRef.current && (socketRef.current.readyState === WebSocket.OPEN || socketRef.current.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -273,7 +273,7 @@ export function useGameSocket(roomCode: string | null) {
       // Attempt reconnection after 2.5s
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = window.setTimeout(() => {
-        if (mountedRef.current && roomCode) {
+        if (mountedRef.current && roomCode && enabled) {
           connect();
         }
       }, 2500);
@@ -284,7 +284,7 @@ export function useGameSocket(roomCode: string | null) {
       setIsConnected(false);
       setIsConnecting(false);
     };
-  }, [roomCode, getWebSocketUrl, addToast]);
+  }, [roomCode, enabled, getWebSocketUrl, addToast]);
 
   useEffect(() => {
     connectRef.current = connect;
@@ -292,12 +292,12 @@ export function useGameSocket(roomCode: string | null) {
 
   useEffect(() => {
     mountedRef.current = true;
-    if (roomCode) {
+    if (roomCode && enabled) {
       connect();
     }
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && roomCode) {
+      if (document.visibilityState === 'visible' && roomCode && enabled) {
         const ws = socketRef.current;
         if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
           connect();
@@ -316,7 +316,7 @@ export function useGameSocket(roomCode: string | null) {
         socketRef.current = null;
       }
     };
-  }, [roomCode, connect]);
+  }, [roomCode, enabled, connect]);
 
   // Client intent actions
   const join = useCallback(

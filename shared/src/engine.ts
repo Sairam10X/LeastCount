@@ -307,7 +307,9 @@ export function getPersonalizedState(
 
   const publicPlayers: PlayerPublic[] = state.players.map((p) => ({
     id: p.id,
+    userId: p.userId,
     name: p.name,
+    avatarEmoji: p.avatarEmoji,
     isHost: p.isHost,
     connected: p.connected,
     isSpectator: p.isSpectator,
