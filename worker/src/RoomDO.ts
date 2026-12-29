@@ -38,6 +38,7 @@ interface WebSocketAttachment {
 }
 
 const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours idle cleanup
+const EMPTY_GAME_OVER_TIMEOUT_MS = 15 * 60 * 1000; // 15 min cleanup for finished rooms with nobody connected
 
 export class RoomDO extends DurableObject<Env> {
   private state!: AuthoritativeGameState;
@@ -49,11 +50,58 @@ export class RoomDO extends DurableObject<Env> {
     super(ctx, env);
   }
 
+  private createFreshState(roomCode: string): AuthoritativeGameState {
+    return {
+      roomCode,
+      status: 'lobby',
+      roundNumber: 1,
+      settings: { ...DEFAULT_SETTINGS },
+      players: [],
+      currentTurnPlayerId: null,
+      turnPhase: 'action',
+      turnStartTime: null,
+      turnExpiresAt: null,
+      dealerPlayerId: null,
+      hands: {},
+      stock: [],
+      discardPile: [],
+      cutJoker: null,
+      lastDiscard: null,
+      lastAction: null,
+      availablePickupCards: null,
+      roundResults: null,
+      activityLog: [],
+      actionSeq: 0,
+      gameWinnerId: null,
+      lastActiveTimestamp: Date.now(),
+    };
+  }
+
+  private isStateExpired(s: AuthoritativeGameState, activeSocketCount: number): boolean {
+    const idleFor = Date.now() - (s.lastActiveTimestamp || 0);
+    if (idleFor >= IDLE_TIMEOUT_MS) return true;
+    if (s.status === 'game_over' && activeSocketCount === 0 && idleFor >= EMPTY_GAME_OVER_TIMEOUT_MS) {
+      return true;
+    }
+    return false;
+  }
+
   private async ensureLoaded(roomCode: string): Promise<void> {
-    if (this.isLoaded) return;
+    const activeSocketCount = this.ctx.getWebSockets().length;
+
+    // If already loaded in memory, still reset lazily if the room went stale while nobody was connected
+    if (this.isLoaded) {
+      if (activeSocketCount === 0 && this.isStateExpired(this.state, activeSocketCount)) {
+        await this.ctx.storage.deleteAll();
+        this.lastMessageTimestampByPlayer.clear();
+        this.state = this.createFreshState(roomCode);
+        await this.saveState();
+      }
+      return;
+    }
 
     const saved = await this.ctx.storage.get<AuthoritativeGameState>('state');
-    if (saved) {
+    if (saved && !this.isStateExpired(saved, activeSocketCount)) {
       this.state = saved;
       if (!this.state.availablePickupCards) {
         this.state.availablePickupCards = null;
@@ -66,36 +114,17 @@ export class RoomDO extends DurableObject<Env> {
       }
       // Remove any stale disconnected spectators (and disconnected players in lobby)
       if (this.state.status === 'lobby') {
-        this.state.players = this.state.players.filter((p) => p.connected);
+        this.state.players = this.state.players.filter((p) => p.connected && activeSocketCount > 0);
       } else {
         this.state.players = this.state.players.filter((p) => !p.isSpectator || p.connected);
       }
       this.ensureHostAssigned();
     } else {
-      this.state = {
-        roomCode,
-        status: 'lobby',
-        roundNumber: 1,
-        settings: { ...DEFAULT_SETTINGS },
-        players: [],
-        currentTurnPlayerId: null,
-        turnPhase: 'action',
-        turnStartTime: null,
-        turnExpiresAt: null,
-        dealerPlayerId: null,
-        hands: {},
-        stock: [],
-        discardPile: [],
-        cutJoker: null,
-        lastDiscard: null,
-        lastAction: null,
-        availablePickupCards: null,
-        roundResults: null,
-        activityLog: [],
-        actionSeq: 0,
-        gameWinnerId: null,
-        lastActiveTimestamp: Date.now(),
-      };
+      if (saved) {
+        await this.ctx.storage.deleteAll();
+        this.lastMessageTimestampByPlayer.clear();
+      }
+      this.state = this.createFreshState(roomCode);
       await this.saveState();
     }
 
@@ -103,8 +132,26 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private async saveState(): Promise<void> {
-    this.state.lastActiveTimestamp = Date.now();
+    const now = Date.now();
+    this.state.lastActiveTimestamp = now;
     await this.ctx.storage.put('state', this.state);
+
+    // Always schedule an alarm: turn timer if shorter & active, otherwise idle/game-over cleanup
+    let nextAlarmAt: number;
+    if (
+      this.state.status === 'playing' &&
+      this.state.turnExpiresAt &&
+      this.state.turnExpiresAt > now
+    ) {
+      nextAlarmAt = this.state.turnExpiresAt;
+    } else if (this.state.status === 'game_over') {
+      nextAlarmAt = now + EMPTY_GAME_OVER_TIMEOUT_MS;
+    } else {
+      nextAlarmAt = now + IDLE_TIMEOUT_MS;
+    }
+    try {
+      await this.ctx.storage.setAlarm(nextAlarmAt);
+    } catch { }
   }
 
   private addLog(text: string, type: 'action' | 'show' | 'system' | 'timer' = 'action') {
@@ -252,13 +299,29 @@ export class RoomDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     return this.enqueue(async () => {
-      await this.ensureLoaded(this.state?.roomCode || 'UNKNOWN');
-
-      // 1. Check if room is idle for too long
-      if (Date.now() - this.state.lastActiveTimestamp > IDLE_TIMEOUT_MS) {
-        await this.ctx.storage.deleteAll();
+      const saved = await this.ctx.storage.get<AuthoritativeGameState>('state');
+      if (!saved) {
+        this.isLoaded = false;
         return;
       }
+
+      const activeSocketCount = this.ctx.getWebSockets().length;
+
+      // 1. Delete idle rooms (4h) and empty finished rooms (15m after game_over)
+      if (this.isStateExpired(saved, activeSocketCount)) {
+        for (const ws of this.ctx.getWebSockets()) {
+          try {
+            ws.close(1000, 'Room expired due to inactivity');
+          } catch { }
+        }
+        await this.ctx.storage.deleteAll();
+        this.lastMessageTimestampByPlayer.clear();
+        this.isLoaded = false;
+        return;
+      }
+
+      this.state = saved;
+      this.isLoaded = true;
 
       // 2. Check turn timer expiration
       if (
@@ -267,7 +330,17 @@ export class RoomDO extends DurableObject<Env> {
         Date.now() >= this.state.turnExpiresAt
       ) {
         await this.handleTurnTimeout();
+        return;
       }
+
+      // 3. Otherwise reschedule the next cleanup alarm
+      const nextAlarmAt =
+        this.state.status === 'game_over'
+          ? (this.state.lastActiveTimestamp || Date.now()) + EMPTY_GAME_OVER_TIMEOUT_MS
+          : (this.state.lastActiveTimestamp || Date.now()) + IDLE_TIMEOUT_MS;
+      try {
+        await this.ctx.storage.setAlarm(Math.max(Date.now() + 1000, nextAlarmAt));
+      } catch { }
     });
   }
 
