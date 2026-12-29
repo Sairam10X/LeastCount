@@ -264,6 +264,7 @@ export class RoomDO extends DurableObject<Env> {
       const playerIdx = this.state.players.findIndex((p) => p.id === attachment.playerId);
       if (playerIdx !== -1) {
         const player = this.state.players[playerIdx];
+        let newHost: PlayerInternal | null = null;
         if (player.isSpectator || this.state.status === 'lobby') {
           // Spectators and lobby players hold no active game seat — remove immediately on leave/disconnect
           this.state.players.splice(playerIdx, 1);
@@ -273,7 +274,7 @@ export class RoomDO extends DurableObject<Env> {
             'system'
           );
           if (player.isHost) {
-            this.ensureHostAssigned();
+            newHost = this.ensureHostAssigned();
           }
         } else {
           player.connected = false;
@@ -282,12 +283,19 @@ export class RoomDO extends DurableObject<Env> {
           if (player.isHost) {
             player.isHost = false;
           }
-          this.ensureHostAssigned();
+          newHost = this.ensureHostAssigned();
         }
 
         await this.saveState();
         this.broadcastSync();
         this.broadcastVoicePeers();
+        if (newHost) {
+          this.broadcastMessage({
+            type: 'toast',
+            message: `👑 ${newHost.name} is now the Host!`,
+            variant: 'info',
+          });
+        }
       }
     });
   }
@@ -459,18 +467,25 @@ export class RoomDO extends DurableObject<Env> {
     }
   }
 
-  private ensureHostAssigned(): void {
-    const activeNonSpectators = this.state.players.filter((p) => p.connected && !p.isSpectator);
-    const hasConnectedHost = activeNonSpectators.some((p) => p.isHost);
-    if (!hasConnectedHost && activeNonSpectators.length > 0) {
-      // Clear host from all
-      for (const p of this.state.players) {
-        p.isHost = false;
-      }
-      // Assign host to first connected active player
-      activeNonSpectators[0].isHost = true;
-      this.addLog(`${activeNonSpectators[0].name} is now the room host.`, 'system');
+  private ensureHostAssigned(): PlayerInternal | null {
+    const connectedNonSpectators = this.state.players.filter(
+      (p) => p.connected && !p.isSpectator
+    );
+    const hasConnectedHost = connectedNonSpectators.some((p) => p.isHost);
+    if (hasConnectedHost || connectedNonSpectators.length === 0) {
+      return null;
     }
+
+    // Prefer connected, active (non-eliminated) players over eliminated players
+    const activePlayers = connectedNonSpectators.filter((p) => !p.isEliminated);
+    const nextHost = activePlayers.length > 0 ? activePlayers[0] : connectedNonSpectators[0];
+
+    for (const p of this.state.players) {
+      p.isHost = false;
+    }
+    nextHost.isHost = true;
+    this.addLog(`👑 ${nextHost.name} is now the room host.`, 'system');
+    return nextHost;
   }
 
   private async handleJoin(
@@ -1785,9 +1800,16 @@ export class RoomDO extends DurableObject<Env> {
       if (player.isHost) {
         player.isHost = false;
       }
-      this.ensureHostAssigned();
+      const newHost = this.ensureHostAssigned();
       await this.saveState();
       this.broadcastSync();
+      if (newHost) {
+        this.broadcastMessage({
+          type: 'toast',
+          message: `👑 ${newHost.name} is now the Host!`,
+          variant: 'info',
+        });
+      }
     }
 
     // Clear attachment so webSocketClose doesn't double-log
