@@ -231,6 +231,7 @@ export function App() {
     leaveRoom,
     chatBubbles,
     sendChat,
+    pingNow,
   } = useGameSocket(roomCode, Boolean(authUser));
 
   // Peer-to-peer WebRTC voice chat (signaled via RoomDO WebSocket)
@@ -254,29 +255,66 @@ export function App() {
     return map;
   }, [voicePeers]);
 
-  // Live 1-second countdown synced from authoritative server turnTimeRemaining
+  // Live smooth countdown synced to server turnExpiresAt (clock-skew compensated)
   const [liveTurnTimeRemaining, setLiveTurnTimeRemaining] = useState<number | null>(null);
+  const [liveTurnProgress, setLiveTurnProgress] = useState<number | null>(null);
+  const pingedExpiryRef = useRef<number | null>(null);
+
   useEffect(() => {
-    const serverRemaining = gameState?.turnTimeRemaining ?? null;
-    if (gameState?.status !== 'playing' || serverRemaining === null) {
+    if (gameState?.status !== 'playing') {
       setLiveTurnTimeRemaining(null);
+      setLiveTurnProgress(null);
+      pingedExpiryRef.current = null;
       return;
     }
 
-    const deadlineMs = Date.now() + serverRemaining * 1000;
-    const updateRemaining = () => {
-      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+    const expiresAt = gameState.turnExpiresAt ?? null;
+    const serverRemaining = gameState.turnTimeRemaining ?? null;
+    if (expiresAt === null && serverRemaining === null) {
+      setLiveTurnTimeRemaining(null);
+      setLiveTurnProgress(null);
+      return;
+    }
+
+    const totalSeconds =
+      gameState.turnDurationSeconds && gameState.turnDurationSeconds > 0
+        ? gameState.turnDurationSeconds
+        : gameState.settings.turnTimerSeconds > 0
+        ? gameState.settings.turnTimerSeconds
+        : serverRemaining ?? 30;
+    const totalMs = Math.max(1000, totalSeconds * 1000);
+
+    // Anchor local deadline using server-relative remaining time so device clock skew never breaks countdown
+    const serverRemainingMs =
+      expiresAt !== null && gameState.serverNow !== undefined
+        ? Math.max(0, expiresAt - gameState.serverNow)
+        : Math.max(0, (serverRemaining ?? 0) * 1000);
+    const localDeadlineMs = Date.now() + serverRemainingMs;
+    const turnKey = expiresAt ?? localDeadlineMs;
+
+    const tick = () => {
+      const remainingMs = Math.max(0, localDeadlineMs - Date.now());
+      const secs = Math.ceil(remainingMs / 1000);
       setLiveTurnTimeRemaining(secs);
+      setLiveTurnProgress(Math.max(0, Math.min(1, remainingMs / totalMs)));
+
+      // Ask server to verify & run timeout immediately if deadline passed (avoids alarm jitter)
+      if (remainingMs <= 0 && pingedExpiryRef.current !== turnKey) {
+        pingedExpiryRef.current = turnKey;
+        window.setTimeout(() => pingNow(), 250);
+      }
     };
-    updateRemaining();
-    const interval = window.setInterval(updateRemaining, 250);
+
+    tick();
+    const interval = window.setInterval(tick, 100);
     return () => window.clearInterval(interval);
   }, [
     gameState?.status,
-    gameState?.turnTimeRemaining,
+    gameState?.turnExpiresAt,
     gameState?.currentTurnPlayerId,
-    gameState?.turnPhase,
-    gameState?.actionSeq,
+    gameState?.turnDurationSeconds,
+    gameState?.settings.turnTimerSeconds,
+    pingNow,
   ]);
 
   // Synchronize URL when roomCode changes
@@ -302,7 +340,7 @@ export function App() {
       const timer = window.setTimeout(() => {
         fetchMe()
           .then((res) => setAuthStats(res.stats))
-          .catch(() => {});
+          .catch(() => { });
       }, 600);
       return () => window.clearTimeout(timer);
     }
@@ -354,7 +392,7 @@ export function App() {
         leaveRoom();
       }
       await logoutAccount();
-    } catch {}
+    } catch { }
     setAuthUser(null);
     setAuthStats(null);
     setShowProfileModal(false);
@@ -541,12 +579,12 @@ export function App() {
               }}
               disabled={voice.isVoiceBusy || !isConnected}
               className={`p-1.5 rounded-lg border transition cursor-pointer ${voice.isInVoice
-                  ? voice.isMuted
-                    ? 'bg-rose-950/80 hover:bg-rose-900 text-rose-300 border-rose-500/60'
-                    : voice.speakingPlayerIds.includes(myPlayerId || '')
-                      ? 'bg-emerald-600 text-white border-emerald-300 ring-2 ring-emerald-400/60'
-                      : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/60'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700'
+                ? voice.isMuted
+                  ? 'bg-rose-950/80 hover:bg-rose-900 text-rose-300 border-rose-500/60'
+                  : voice.speakingPlayerIds.includes(myPlayerId || '')
+                    ? 'bg-emerald-600 text-white border-emerald-300 ring-2 ring-emerald-400/60'
+                    : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/60'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700'
                 }`}
               title={
                 !voice.isInVoice
@@ -569,8 +607,8 @@ export function App() {
               type="button"
               onClick={() => setShowNavMenu((prev) => !prev)}
               className={`flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${showNavMenu
-                  ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
+                ? 'bg-emerald-600 text-white border-emerald-400 shadow-md'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
                 }`}
               aria-expanded={showNavMenu}
               aria-haspopup="menu"
@@ -633,8 +671,8 @@ export function App() {
                           </span>
                           <span
                             className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${voice.isMuted
-                                ? 'text-rose-300 bg-rose-500/20'
-                                : 'text-emerald-300 bg-emerald-500/20'
+                              ? 'text-rose-300 bg-rose-500/20'
+                              : 'text-emerald-300 bg-emerald-500/20'
                               }`}
                           >
                             {voice.isMuted ? 'MUTED' : 'LIVE'}
@@ -743,8 +781,8 @@ export function App() {
                     </span>
                     <span
                       className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${gameState.allowSpectate
-                          ? 'text-emerald-300 bg-emerald-500/20'
-                          : 'text-amber-300 bg-amber-500/20'
+                        ? 'text-emerald-300 bg-emerald-500/20'
+                        : 'text-amber-300 bg-amber-500/20'
                         }`}
                     >
                       {gameState.allowSpectate ? 'ON' : 'OFF'}
@@ -891,10 +929,10 @@ export function App() {
           <div
             key={toast.id}
             className={`pointer-events-auto px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold max-w-full sm:max-w-sm border backdrop-blur animate-in slide-in-from-top-2 ${toast.variant === 'error'
-                ? 'bg-rose-950/90 border-rose-500 text-rose-200'
-                : toast.variant === 'success'
-                  ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
-                  : 'bg-slate-900/90 border-slate-600 text-slate-100'
+              ? 'bg-rose-950/90 border-rose-500 text-rose-200'
+              : toast.variant === 'success'
+                ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
+                : 'bg-slate-900/90 border-slate-600 text-slate-100'
               }`}
           >
             {toast.message}
@@ -1266,10 +1304,10 @@ export function App() {
                       <span
                         key={spec.id}
                         className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full border whitespace-nowrap ${isSpeaking
-                            ? 'bg-emerald-900/80 text-emerald-200 border-emerald-400 ring-1 ring-emerald-400'
-                            : spec.id === gameState.myId
-                              ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
-                              : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                          ? 'bg-emerald-900/80 text-emerald-200 border-emerald-400 ring-1 ring-emerald-400'
+                          : spec.id === gameState.myId
+                            ? 'bg-sky-900/70 text-sky-200 border-sky-400/50 font-bold'
+                            : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
                           }`}
                       >
                         {vp && (
@@ -1322,6 +1360,7 @@ export function App() {
                 isMyTurn={gameState.isMyTurn}
                 currentTurnPlayerName={currentTurnPlayer?.name || 'Player'}
                 turnTimeRemaining={liveTurnTimeRemaining}
+                turnProgress={liveTurnProgress}
                 quickMatchEnabled={gameState.settings.quickMatch}
                 selectedCardIds={selectedCardIds}
                 onDrawStock={handleDrawStock}
@@ -1459,18 +1498,16 @@ export function App() {
                 return (
                   <div
                     key={p.id}
-                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border ${
-                      isMe
-                        ? 'bg-indigo-950/40 border-indigo-500/40'
-                        : 'bg-slate-800/70 border-slate-700/60'
-                    }`}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border ${isMe
+                      ? 'bg-indigo-950/40 border-indigo-500/40'
+                      : 'bg-slate-800/70 border-slate-700/60'
+                      }`}
                   >
                     <div className="min-w-0 flex flex-col">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
-                          className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                            p.connected ? 'bg-emerald-400' : 'bg-red-500'
-                          }`}
+                          className={`w-2 h-2 rounded-full flex-shrink-0 ${p.connected ? 'bg-emerald-400' : 'bg-red-500'
+                            }`}
                         />
                         <span className="font-bold text-sm text-white truncate max-w-[150px]">
                           {p.name} {isMe && '(You)'}
@@ -1546,8 +1583,8 @@ export function App() {
                   {confirmKickPlayer.isSpectator
                     ? 'They will be disconnected from watching this room.'
                     : gameState.status === 'playing'
-                    ? 'Their cards will return to the deck and play will continue with the remaining players.'
-                    : 'They will be removed from the game room.'}
+                      ? 'Their cards will return to the deck and play will continue with the remaining players.'
+                      : 'They will be removed from the game room.'}
                 </p>
                 {!confirmKickPlayer.isSpectator &&
                   (gameState.status === 'playing' || gameState.status === 'round_end') &&

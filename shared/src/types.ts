@@ -286,6 +286,9 @@ export interface PersonalizedGameState {
   currentTurnPlayerId: string | null;
   turnPhase: TurnPhase;
   turnTimeRemaining: number | null; // in seconds
+  turnExpiresAt?: number | null; // epoch ms on server clock
+  turnDurationSeconds?: number; // configured total seconds per turn
+  serverNow?: number; // server epoch ms when state was serialized
   stockCount: number;
   cutJoker: Card | null;
   discardTop: Card | null;

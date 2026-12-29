@@ -349,6 +349,13 @@ export class RoomDO extends DurableObject<Env> {
   private async handleClientMessage(ws: WebSocket, msg: ClientMessage): Promise<void> {
     if (msg.type === 'ping') {
       ws.send(JSON.stringify({ type: 'pong' }));
+      if (
+        this.state.status === 'playing' &&
+        this.state.turnExpiresAt &&
+        Date.now() >= this.state.turnExpiresAt
+      ) {
+        await this.handleTurnTimeout();
+      }
       return;
     }
 

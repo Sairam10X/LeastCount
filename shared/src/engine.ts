@@ -284,9 +284,10 @@ export function getPersonalizedState(
       : null;
 
   // Calculate remaining turn seconds
+  const serverNow = Date.now();
   let turnTimeRemaining: number | null = null;
   if (state.turnExpiresAt && state.status === 'playing') {
-    const remainingMs = Math.max(0, state.turnExpiresAt - Date.now());
+    const remainingMs = Math.max(0, state.turnExpiresAt - serverNow);
     turnTimeRemaining = Math.ceil(remainingMs / 1000);
   }
 
@@ -343,6 +344,9 @@ export function getPersonalizedState(
     currentTurnPlayerId: state.currentTurnPlayerId,
     turnPhase: state.turnPhase,
     turnTimeRemaining,
+    turnExpiresAt: state.status === 'playing' ? state.turnExpiresAt : null,
+    turnDurationSeconds: state.settings.turnTimerSeconds,
+    serverNow,
     stockCount: state.stock.length,
     cutJoker: state.cutJoker || null,
     discardTop,

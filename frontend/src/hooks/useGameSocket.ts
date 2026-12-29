@@ -418,6 +418,12 @@ export function useGameSocket(roomCode: string | null, enabled = true) {
     [send]
   );
 
+  const pingNow = useCallback(() => {
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: 'ping' }));
+    }
+  }, []);
+
   const spectatePlayer = useCallback(
     (targetPlayerId: string | null) => {
       send({ type: 'spectate_player', targetPlayerId });
@@ -528,6 +534,7 @@ export function useGameSocket(roomCode: string | null, enabled = true) {
     sendVoiceSignal,
     leaveRoom,
     sendChat,
+    pingNow,
     reconnect: connect,
   };
 }

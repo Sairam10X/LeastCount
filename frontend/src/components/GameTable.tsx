@@ -14,6 +14,7 @@ interface GameTableProps {
   isMyTurn: boolean;
   currentTurnPlayerName: string;
   turnTimeRemaining: number | null;
+  turnProgress?: number | null;
   quickMatchEnabled: boolean;
   selectedCardIds: string[];
   onDrawStock: () => void;
@@ -33,6 +34,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   isMyTurn,
   currentTurnPlayerName,
   turnTimeRemaining,
+  turnProgress = null,
   quickMatchEnabled,
   selectedCardIds,
   onDrawStock,
@@ -134,7 +136,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   return (
     <div className="relative w-full max-w-2xl mx-auto px-2 my-0.5 sm:my-1 flex flex-col items-center select-none flex-shrink-0">
       {/* Turn & Phase Status Banner */}
-      <div className="mb-1 sm:mb-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-slate-900/90 backdrop-blur border border-slate-700/80 shadow-md flex items-center space-x-1.5 sm:space-x-2 text-[11px] sm:text-xs max-w-full overflow-hidden">
+      <div className="relative mb-1 sm:mb-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-slate-900/90 backdrop-blur border border-slate-700/80 shadow-md flex items-center space-x-1.5 sm:space-x-2 text-[11px] sm:text-xs max-w-full overflow-hidden">
         {isMyTurn ? (
           <span className="flex items-center space-x-1.5 text-emerald-400 font-bold min-w-0">
             <span className="relative flex h-2 w-2 flex-shrink-0">
@@ -160,14 +162,30 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {turnTimeRemaining !== null && (
           <span
-            className={`text-[11px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
+            className={`text-[11px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded border flex-shrink-0 tabular-nums ${
               turnTimeRemaining <= 5
                 ? 'text-rose-200 bg-rose-950/90 border-rose-500 animate-pulse'
                 : 'text-amber-300 bg-amber-950/80 border-amber-500/50'
             }`}
           >
-            {turnTimeRemaining}s
+            {turnTimeRemaining > 0 ? `${turnTimeRemaining}s` : '0s'}
           </span>
+        )}
+
+        {/* Smooth Live Turn Timer Progress Bar */}
+        {turnProgress !== null && (
+          <div className="absolute left-0 right-0 bottom-0 h-[3px] bg-slate-800/80 pointer-events-none">
+            <div
+              className={`h-full transition-[width] duration-100 ease-linear ${
+                turnProgress <= 0.2
+                  ? 'bg-rose-500'
+                  : turnProgress <= 0.45
+                  ? 'bg-amber-400'
+                  : 'bg-emerald-400'
+              }`}
+              style={{ width: `${Math.round(turnProgress * 1000) / 10}%` }}
+            />
+          </div>
         )}
       </div>
 
