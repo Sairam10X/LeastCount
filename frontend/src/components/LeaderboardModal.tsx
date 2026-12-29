@@ -7,12 +7,14 @@ interface LeaderboardModalProps {
   isOpen: boolean;
   currentUserId: string;
   onClose: () => void;
+  onViewPlayerStats?: (userId: string) => void;
 }
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   isOpen,
   currentUserId,
   onClose,
+  onViewPlayerStats,
 }) => {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [myRank, setMyRank] = useState<LeaderboardEntry | null>(null);
@@ -99,15 +101,18 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     ? '🥉'
                     : `#${entry.rank}`;
                 return (
-                  <div
+                  <button
                     key={entry.userId}
-                    className={`grid grid-cols-12 items-center px-2.5 py-2 rounded-xl border text-xs ${
+                    type="button"
+                    onClick={() => onViewPlayerStats?.(entry.userId)}
+                    className={`w-full text-left grid grid-cols-12 items-center px-2.5 py-2 rounded-xl border text-xs transition hover:border-emerald-400/70 cursor-pointer ${
                       isMe
                         ? 'bg-indigo-950/60 border-indigo-400/60'
                         : entry.rank === 1
                         ? 'bg-amber-500/10 border-amber-500/40'
-                        : 'bg-slate-800/60 border-slate-700/60'
+                        : 'bg-slate-800/60 border-slate-700/60 hover:bg-slate-800'
                     }`}
+                    title={`View ${entry.displayName}'s stats`}
                   >
                     <span className="col-span-1 font-mono font-black text-slate-300">{medal}</span>
                     <div className="col-span-5 flex items-center gap-2 min-w-0">
@@ -131,7 +136,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     <span className="col-span-2 text-right font-mono text-slate-300">
                       {entry.avgRoundScore ?? entry.avgMatchScore}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>

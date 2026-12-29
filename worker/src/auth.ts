@@ -858,5 +858,31 @@ export async function handleApiRequest(request: Request, db: D1Database | undefi
     return jsonResponse(data);
   }
 
+  // GET /api/stats/player/:userId (public stats for any account)
+  const playerStatsMatch = path.match(/^\/api\/stats\/player\/([^/]+)$/);
+  if (playerStatsMatch && method === 'GET') {
+    const targetUserId = decodeURIComponent(playerStatsMatch[1]);
+    const targetRow = await db
+      .prepare('SELECT id, username, display_name, avatar_emoji, created_at FROM users WHERE id = ?')
+      .bind(targetUserId)
+      .first<Record<string, unknown>>();
+    if (!targetRow) {
+      return jsonResponse({ error: 'Player not found.' }, 404);
+    }
+
+    const [targetStats, recentMatches, lb] = await Promise.all([
+      getUserStats(db, targetUserId),
+      getUserMatchHistory(db, targetUserId, 10),
+      getLeaderboard(db, targetUserId),
+    ]);
+
+    return jsonResponse({
+      user: mapUserRow(targetRow),
+      stats: targetStats,
+      rank: lb.myRank?.rank ?? null,
+      recentMatches,
+    });
+  }
+
   return jsonResponse({ error: 'API route not found.' }, 404);
 }

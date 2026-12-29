@@ -19,6 +19,7 @@ interface ProfileModalProps {
   initialStats: UserStats | null;
   onClose: () => void;
   onUserUpdated: (user: UserProfile) => void;
+  onViewPlayerStats?: (userId: string) => void;
   onLogout: () => void;
 }
 
@@ -28,6 +29,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   initialStats,
   onClose,
   onUserUpdated,
+  onViewPlayerStats,
   onLogout,
 }) => {
   const [tab, setTab] = useState<'stats' | 'history' | 'profile'>('stats');
@@ -310,9 +312,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                   #{p.placement}
                                 </span>
                                 <span>{p.avatarEmoji}</span>
-                                <span className="font-semibold text-white truncate">
-                                  {p.displayName}
-                                </span>
+                                {onViewPlayerStats && p.userId !== user.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onViewPlayerStats(p.userId)}
+                                    className="font-semibold text-white hover:text-emerald-300 hover:underline truncate cursor-pointer"
+                                    title={`View ${p.displayName}'s stats`}
+                                  >
+                                    {p.displayName}
+                                  </button>
+                                ) : (
+                                  <span className="font-semibold text-white truncate">
+                                    {p.displayName}
+                                  </span>
+                                )}
                                 {p.isWinner && <span className="text-[10px]">👑</span>}
                                 {p.isEliminated && (
                                   <span className="text-[9px] font-bold bg-rose-600/80 text-white px-1 rounded">

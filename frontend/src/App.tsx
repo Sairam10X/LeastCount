@@ -7,6 +7,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { AuthScreen } from './components/AuthScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
+import { PlayerStatsModal } from './components/PlayerStatsModal';
 import { fetchMe, logoutAccount } from './utils/api';
 import { findStickerByMessage } from './utils/reactions';
 import { Lobby } from './components/Lobby';
@@ -76,6 +77,7 @@ export function App() {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState<boolean>(false);
+  const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
 
   const [playerName, setPlayerName] = useState<string>(() => getStoredPlayerName() || '');
   const [joinLinkNameInput, setJoinLinkNameInput] = useState<string>(() => getStoredPlayerName() || '');
@@ -1247,6 +1249,7 @@ export function App() {
               onClaimHost={claimHost}
               onStartGame={startGame}
               onKickPlayer={kickPlayer}
+              onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
             />
           </div>
         ) : (
@@ -1282,6 +1285,7 @@ export function App() {
                           isSpectator: opp.isSpectator,
                         })
                       }
+                      onViewStats={opp.userId ? () => setViewingPlayerId(opp.userId!) : undefined}
                       onSpectate={() => {
                         if (!gameState.spectatingPlayerId) {
                           spectatePlayer(opp.id);
@@ -1316,10 +1320,21 @@ export function App() {
                             ? <MicOff className="w-2.5 h-2.5 text-rose-400" />
                             : <Mic className={`w-2.5 h-2.5 ${isSpeaking ? 'text-emerald-300' : 'text-sky-400'}`} />
                         )}
-                        <span>
-                          {spec.name}
-                          {spec.id === gameState.myId ? ' (You)' : ''}
-                        </span>
+                        {spec.userId && spec.id !== gameState.myId ? (
+                          <button
+                            type="button"
+                            onClick={() => setViewingPlayerId(spec.userId!)}
+                            className="hover:underline cursor-pointer"
+                            title={`View ${spec.name}'s stats`}
+                          >
+                            {spec.name}
+                          </button>
+                        ) : (
+                          <span>
+                            {spec.name}
+                            {spec.id === gameState.myId ? ' (You)' : ''}
+                          </span>
+                        )}
                       </span>
                     );
                   })}
@@ -1480,6 +1495,7 @@ export function App() {
               setJoinLinkNameInput(updated.displayName);
               saveStoredPlayerName(updated.displayName);
             }}
+            onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
             onLogout={handleLogout}
           />
 
@@ -1487,6 +1503,12 @@ export function App() {
             isOpen={showLeaderboardModal}
             currentUserId={authUser.id}
             onClose={() => setShowLeaderboardModal(false)}
+            onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
+          />
+
+          <PlayerStatsModal
+            userId={viewingPlayerId}
+            onClose={() => setViewingPlayerId(null)}
           />
         </>
       )}
@@ -1529,9 +1551,20 @@ export function App() {
                           className={`w-2 h-2 rounded-full flex-shrink-0 ${p.connected ? 'bg-emerald-400' : 'bg-red-500'
                             }`}
                         />
-                        <span className="font-bold text-sm text-white truncate max-w-[150px]">
-                          {p.name} {isMe && '(You)'}
-                        </span>
+                        {p.userId && !isMe ? (
+                          <button
+                            type="button"
+                            onClick={() => setViewingPlayerId(p.userId!)}
+                            className="font-bold text-sm text-white hover:text-emerald-300 hover:underline truncate max-w-[150px] text-left cursor-pointer"
+                            title={`View ${p.name}'s stats`}
+                          >
+                            {p.name}
+                          </button>
+                        ) : (
+                          <span className="font-bold text-sm text-white truncate max-w-[150px]">
+                            {p.name} {isMe && '(You)'}
+                          </span>
+                        )}
                         {p.isHost && (
                           <span className="text-[9px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded">
                             HOST

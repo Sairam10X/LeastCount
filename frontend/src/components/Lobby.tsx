@@ -30,6 +30,7 @@ interface LobbyProps {
   onUpdateSettings: (settings: Partial<GameSettings>) => void;
   onStartGame: () => void;
   onKickPlayer: (playerId: string) => void;
+  onViewPlayerStats?: (userId: string) => void;
   onClaimHost?: () => void;
 }
 
@@ -46,6 +47,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onUpdateSettings,
   onStartGame,
   onKickPlayer,
+  onViewPlayerStats,
   onClaimHost,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -188,13 +190,12 @@ export const Lobby: React.FC<LobbyProps> = ({
               return (
                 <div
                   key={p.id}
-                  className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
-                    isSpeaking
+                  className={`flex items-center justify-between p-2.5 rounded-xl border transition ${isSpeaking
                       ? 'bg-emerald-950/40 border-emerald-400/70'
                       : isMe
-                      ? 'bg-indigo-950/40 border-indigo-500/50'
-                      : 'bg-slate-800/60 border-slate-700/50'
-                  }`}
+                        ? 'bg-indigo-950/40 border-indigo-500/50'
+                        : 'bg-slate-800/60 border-slate-700/50'
+                    }`}
                 >
                   <div className="flex items-center space-x-2.5">
                     {p.connected ? (
@@ -202,9 +203,20 @@ export const Lobby: React.FC<LobbyProps> = ({
                     ) : (
                       <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
                     )}
-                    <span className="font-semibold text-sm text-white">
-                      {p.name} {isMe && '(You)'}
-                    </span>
+                    {onViewPlayerStats && p.userId && !isMe ? (
+                      <button
+                        type="button"
+                        onClick={() => onViewPlayerStats(p.userId!)}
+                        className="font-semibold text-sm text-white hover:text-emerald-300 hover:underline cursor-pointer"
+                        title={`View ${p.name}'s stats`}
+                      >
+                        {p.name}
+                      </button>
+                    ) : (
+                      <span className="font-semibold text-sm text-white">
+                        {p.name} {isMe && '(You)'}
+                      </span>
+                    )}
                     {voicePeer && (
                       voicePeer.muted ? (
                         <span title="Muted"><MicOff className="w-3.5 h-3.5 text-rose-400" /></span>
@@ -298,11 +310,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               <button
                 onClick={onStartGame}
                 disabled={!canStart}
-                className={`w-full py-3 rounded-xl font-black text-sm sm:text-base flex items-center justify-center space-x-2 shadow-xl transition active:scale-98 ${
-                  canStart
+                className={`w-full py-3 rounded-xl font-black text-sm sm:text-base flex items-center justify-center space-x-2 shadow-xl transition active:scale-98 ${canStart
                     ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30 ring-2 ring-emerald-400 animate-pulse cursor-pointer'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                }`}
+                  }`}
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>START GAME</span>
@@ -393,9 +404,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <button
               type="button"
               onClick={() => handleSettingChange({ printedJokers: !localSettings.printedJokers })}
-              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${
-                localSettings.printedJokers ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-              }`}
+              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${localSettings.printedJokers ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                }`}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow-md block"></span>
             </button>
@@ -410,9 +420,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <button
               type="button"
               onClick={() => handleSettingChange({ externalJokers: !localSettings.externalJokers })}
-              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${
-                localSettings.externalJokers ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-              }`}
+              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${localSettings.externalJokers ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                }`}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow-md block"></span>
             </button>
@@ -510,8 +519,8 @@ export const Lobby: React.FC<LobbyProps> = ({
                   localSettings.singleRoundMode
                     ? 'single'
                     : isCustomTarget
-                    ? 'custom'
-                    : String(localSettings.gameTargetScore)
+                      ? 'custom'
+                      : String(localSettings.gameTargetScore)
                 }
                 onChange={(e) => {
                   const val = e.target.value;
@@ -598,9 +607,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <button
               type="button"
               onClick={() => handleSettingChange({ quickMatch: !localSettings.quickMatch })}
-              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${
-                localSettings.quickMatch ? 'bg-amber-500 justify-end' : 'bg-slate-700 justify-start'
-              }`}
+              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${localSettings.quickMatch ? 'bg-amber-500 justify-end' : 'bg-slate-700 justify-start'
+                }`}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow-md block"></span>
             </button>
@@ -617,9 +625,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <button
               type="button"
               onClick={() => handleSettingChange({ allowRejoin: !localSettings.allowRejoin })}
-              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer flex-shrink-0 ${
-                localSettings.allowRejoin ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-              }`}
+              className={`w-12 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer flex-shrink-0 ${localSettings.allowRejoin ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                }`}
             >
               <span className="w-5 h-5 rounded-full bg-white shadow-md block"></span>
             </button>

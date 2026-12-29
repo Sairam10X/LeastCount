@@ -16,6 +16,7 @@ interface OpponentViewProps {
   isSpeaking?: boolean;
   canKick?: boolean;
   onKick?: () => void;
+  onViewStats?: () => void;
   onSpectate?: () => void;
 }
 
@@ -33,6 +34,7 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   isSpeaking = false,
   canKick = false,
   onKick,
+  onViewStats,
   onSpectate,
 }) => {
   const isSpectateBlocked = player.allowSpectate === false;
@@ -109,9 +111,23 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
           ) : (
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" />
           )}
-          <span className="font-bold text-xs text-white truncate max-w-[80px]" title={player.name}>
-            {player.name}
-          </span>
+          {onViewStats ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewStats();
+              }}
+              className="font-bold text-xs text-white hover:text-emerald-300 hover:underline truncate max-w-[80px] text-left cursor-pointer"
+              title={`View ${player.name}'s stats`}
+            >
+              {player.name}
+            </button>
+          ) : (
+            <span className="font-bold text-xs text-white truncate max-w-[80px]" title={player.name}>
+              {player.name}
+            </span>
+          )}
           {player.isHost && (
             <span className="bg-amber-500 text-slate-950 text-[9px] font-black px-1 rounded flex-shrink-0" title="Host">
               H

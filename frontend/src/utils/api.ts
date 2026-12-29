@@ -109,3 +109,12 @@ export function fetchLeaderboard(): Promise<{
 }> {
   return apiFetch('/api/stats/leaderboard');
 }
+
+export function fetchPlayerStats(userId: string): Promise<{
+  user: UserProfile;
+  stats: UserStats;
+  rank: number | null;
+  recentMatches: MatchHistoryEntry[];
+}> {
+  return apiFetch(`/api/stats/player/${encodeURIComponent(userId)}`);
+}
