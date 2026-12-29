@@ -1060,7 +1060,6 @@ export class RoomDO extends DurableObject<Env> {
       const expiresAt = Date.now() + this.state.settings.turnTimerSeconds * 1000;
       this.state.turnStartTime = Date.now();
       this.state.turnExpiresAt = expiresAt;
-      this.ctx.storage.setAlarm(expiresAt);
     } else {
       this.state.turnStartTime = null;
       this.state.turnExpiresAt = null;
@@ -1532,6 +1531,7 @@ export class RoomDO extends DurableObject<Env> {
           cards: [cardToDiscard],
         };
 
+        const cardLabel = `${cardToDiscard.rank}${cardToDiscard.suit === 'JOKER' ? '★' : cardToDiscard.suit}`;
         const isCardJ = isCardJoker(cardToDiscard, this.state.settings, this.state.cutJoker);
         const isTopJ = topCardBefore && isCardJoker(topCardBefore, this.state.settings, this.state.cutJoker);
         const isMatch = topCardBefore && (cardToDiscard.rank === topCardBefore.rank || isCardJ || isTopJ);
@@ -1558,6 +1558,10 @@ export class RoomDO extends DurableObject<Env> {
             drawSource: 'stock',
             timestamp: Date.now(),
           };
+          this.addLog(
+            `⏱️ Auto-played for ${player.name}: discarded [${cardLabel}] (no match) and drew from stock.`,
+            'timer'
+          );
         } else {
           this.state.lastAction = {
             playerId: player.id,
@@ -1566,6 +1570,10 @@ export class RoomDO extends DurableObject<Env> {
             discardedCards: [cardToDiscard],
             timestamp: Date.now(),
           };
+          this.addLog(
+            `⏱️ Auto-played for ${player.name}: discarded [${cardLabel}] (matched — no draw).`,
+            'timer'
+          );
         }
       }
       this.state.availablePickupCards = null;
@@ -1583,6 +1591,7 @@ export class RoomDO extends DurableObject<Env> {
       if (drawn) {
         this.state.hands[currentTurnId].push(drawn);
       }
+      this.addLog(`⏱️ Auto-played for ${player.name}: drew from stock.`, 'timer');
       this.state.lastAction = {
         playerId: player.id,
         playerName: player.name,

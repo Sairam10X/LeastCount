@@ -254,6 +254,31 @@ export function App() {
     return map;
   }, [voicePeers]);
 
+  // Live 1-second countdown synced from authoritative server turnTimeRemaining
+  const [liveTurnTimeRemaining, setLiveTurnTimeRemaining] = useState<number | null>(null);
+  useEffect(() => {
+    const serverRemaining = gameState?.turnTimeRemaining ?? null;
+    if (gameState?.status !== 'playing' || serverRemaining === null) {
+      setLiveTurnTimeRemaining(null);
+      return;
+    }
+
+    const deadlineMs = Date.now() + serverRemaining * 1000;
+    const updateRemaining = () => {
+      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setLiveTurnTimeRemaining(secs);
+    };
+    updateRemaining();
+    const interval = window.setInterval(updateRemaining, 250);
+    return () => window.clearInterval(interval);
+  }, [
+    gameState?.status,
+    gameState?.turnTimeRemaining,
+    gameState?.currentTurnPlayerId,
+    gameState?.turnPhase,
+    gameState?.actionSeq,
+  ]);
+
   // Synchronize URL when roomCode changes
   useEffect(() => {
     if (roomCode) {
@@ -1201,7 +1226,7 @@ export function App() {
                       isDealer={false}
                       turnTimeRemaining={
                         opp.id === gameState.currentTurnPlayerId
-                          ? gameState.turnTimeRemaining
+                          ? liveTurnTimeRemaining
                           : null
                       }
                       canSpectate={gameState.isEliminated || gameState.isSpectator}
@@ -1296,7 +1321,7 @@ export function App() {
                 turnPhase={gameState.turnPhase}
                 isMyTurn={gameState.isMyTurn}
                 currentTurnPlayerName={currentTurnPlayer?.name || 'Player'}
-                turnTimeRemaining={gameState.turnTimeRemaining}
+                turnTimeRemaining={liveTurnTimeRemaining}
                 quickMatchEnabled={gameState.settings.quickMatch}
                 selectedCardIds={selectedCardIds}
                 onDrawStock={handleDrawStock}

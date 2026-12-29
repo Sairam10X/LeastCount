@@ -159,7 +159,13 @@ export const GameTable: React.FC<GameTableProps> = ({
         )}
 
         {turnTimeRemaining !== null && (
-          <span className="text-[11px] sm:text-xs font-mono font-bold text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded border border-amber-500/50 flex-shrink-0">
+          <span
+            className={`text-[11px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
+              turnTimeRemaining <= 5
+                ? 'text-rose-200 bg-rose-950/90 border-rose-500 animate-pulse'
+                : 'text-amber-300 bg-amber-950/80 border-amber-500/50'
+            }`}
+          >
             {turnTimeRemaining}s
           </span>
         )}

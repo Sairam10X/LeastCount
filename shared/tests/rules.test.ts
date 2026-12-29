@@ -144,6 +144,20 @@ describe('Rules Engine Validations', () => {
     expect(autoCard.id).toBe('c2');
   });
 
+  it('auto discard never picks a 0-pt joker/cut-joker over higher value cards and respects actual face values', () => {
+    const testHand: Card[] = [
+      { id: 'j1', suit: 'JOKER', rank: 'JOKER', isJoker: true }, // 0
+      { id: 'cut', suit: 'S', rank: 'K' }, // 0 (cut joker)
+      { id: 'q', suit: 'H', rank: 'Q' }, // 12
+      { id: 'n9', suit: 'D', rank: '9' }, // 9
+    ];
+    const cutJoker: Card = { id: 'cut-ref', suit: 'C', rank: 'K' };
+    const settings = { ...DEFAULT_SETTINGS, faceCardValue: 'actual' as const, externalJokers: true };
+
+    const autoCard = chooseAutoDiscard(testHand, settings, cutJoker);
+    expect(autoCard.id).toBe('q');
+  });
+
   it('rotates turns clockwise skipping eliminated players and spectators', () => {
     const players = [
       { id: 'p1', isEliminated: false, isSpectator: false },
