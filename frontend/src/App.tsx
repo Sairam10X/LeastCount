@@ -8,6 +8,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { fetchMe, logoutAccount } from './utils/api';
+import { findStickerByMessage } from './utils/reactions';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
 import { GameTable } from './components/GameTable';
@@ -1325,24 +1326,43 @@ export function App() {
                 </div>
               )}
 
-              {/* Floating Opponent & Spectator Chat Bubbles Overlay (unclipped, always above table) */}
+              {/* Floating Opponent & Spectator Chat / Animated Sticker Bubbles Overlay */}
               {opponents.some((opp) => Boolean(chatBubbles[opp.id]?.message)) && (
-                <div className="absolute top-full left-0 right-0 mt-1.5 z-[70] pointer-events-none flex flex-wrap items-start justify-center gap-2 px-2">
+                <div className="absolute top-full left-0 right-0 mt-1.5 z-[70] pointer-events-none flex flex-wrap items-start justify-center gap-3 px-2">
                   {opponents
                     .filter((opp) => Boolean(chatBubbles[opp.id]?.message))
-                    .map((opp) => (
-                      <div
-                        key={opp.id}
-                        className="relative max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3 py-1.5 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 whitespace-normal text-center leading-tight"
-                      >
-                        <div className="text-[10px] font-black text-indigo-600 uppercase tracking-wide leading-none mb-0.5">
-                          {opp.name}
-                          {opp.isSpectator ? ' · Spec' : ''}
+                    .map((opp) => {
+                      const rawMsg = chatBubbles[opp.id].message;
+                      const sticker = findStickerByMessage(rawMsg);
+                      if (sticker) {
+                        return (
+                          <div
+                            key={opp.id}
+                            className="flex flex-col items-center sticker-pop"
+                          >
+                            <span className={`text-5xl drop-shadow-[0_6px_14px_rgba(0,0,0,0.65)] leading-none ${sticker.anim}`}>
+                              {sticker.emoji}
+                            </span>
+                            <span className={`mt-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r ${sticker.bg} text-slate-950 font-black text-[10px] tracking-wider shadow-lg border border-white/70`}>
+                              {opp.name} · {sticker.label}
+                            </span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={opp.id}
+                          className="relative max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3 py-1.5 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 whitespace-normal text-center leading-tight"
+                        >
+                          <div className="text-[10px] font-black text-indigo-600 uppercase tracking-wide leading-none mb-0.5">
+                            {opp.name}
+                            {opp.isSpectator ? ' · Spec' : ''}
+                          </div>
+                          <div>{rawMsg}</div>
+                          <div className="absolute left-1/2 -top-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-b-[8px] border-b-white"></div>
                         </div>
-                        <div>{chatBubbles[opp.id].message}</div>
-                        <div className="absolute left-1/2 -top-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-b-[8px] border-b-white"></div>
-                      </div>
-                    ))}
+                      );
+                    })}
                 </div>
               )}
             </div>

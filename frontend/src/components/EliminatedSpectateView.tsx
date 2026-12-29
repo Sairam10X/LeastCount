@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Card as CardType, GameSettings, PlayerPublic } from 'shared';
 import { Card } from './Card';
-import { Eye, EyeOff, Lock, MessageSquare, Send, Skull } from 'lucide-react';
+import { ChatReactionTray } from './ChatReactionTray';
+import { findStickerByMessage } from '../utils/reactions';
+import { Eye, EyeOff, Lock, MessageSquare, Skull } from 'lucide-react';
 
 interface EliminatedSpectateViewProps {
   isEliminated: boolean;
@@ -18,8 +20,6 @@ interface EliminatedSpectateViewProps {
   onSpectatePlayer: (targetPlayerId: string | null) => void;
 }
 
-const QUICK_CHATS = ['GG! 👏', 'Good luck! 🍀', 'Nice play! 🔥', 'Oops! 😅', 'Hurry up! ⏳', 'Show time! 🏆'];
-
 export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
   isEliminated,
   isSpectator,
@@ -35,7 +35,7 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
   onSpectatePlayer,
 }) => {
   const [showChatInput, setShowChatInput] = useState(false);
-  const [customText, setCustomText] = useState('');
+  const selfSticker = findStickerByMessage(chatMessage);
 
   const spectatedPlayer = activeOpponents.find((p) => p.id === spectatingPlayerId) || null;
   const isLocked = Boolean(spectatingPlayerId && spectatedPlayer);
@@ -43,12 +43,23 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
 
   return (
     <div className="w-full flex flex-col items-center pb-1 pt-0 select-none relative flex-shrink-0">
-      {/* Real-time Message Bubble for Self - Displayed inwards towards the table */}
+      {/* Real-time Message / Animated Sticker Bubble for Self */}
       {chatMessage && (
-        <div className="absolute -top-11 left-1/2 -translate-x-1/2 z-[70] max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3.5 py-1 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
-          <div>{chatMessage}</div>
-          <div className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-t-[8px] border-t-white"></div>
-        </div>
+        selfSticker ? (
+          <div className="absolute -top-20 left-1/2 -translate-x-1/2 z-[70] pointer-events-none flex flex-col items-center sticker-pop">
+            <span className={`text-5xl drop-shadow-[0_6px_14px_rgba(0,0,0,0.65)] leading-none ${selfSticker.anim}`}>
+              {selfSticker.emoji}
+            </span>
+            <span className={`mt-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r ${selfSticker.bg} text-slate-950 font-black text-[10px] tracking-wider shadow-lg border border-white/70`}>
+              {selfSticker.label}
+            </span>
+          </div>
+        ) : (
+          <div className="absolute -top-11 left-1/2 -translate-x-1/2 z-[70] max-w-[230px] bg-white text-slate-950 font-bold text-xs px-3.5 py-1 rounded-2xl shadow-2xl border-2 border-indigo-500 animate-in zoom-in-95 fade-in duration-200 pointer-events-none whitespace-normal text-center leading-tight">
+            <div>{chatMessage}</div>
+            <div className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-0 h-0 border-x-[6px] border-x-transparent border-t-[8px] border-t-white"></div>
+          </div>
+        )
       )}
 
       {/* Spectator / Eliminated Status + Player Picker Bar */}
@@ -134,59 +145,12 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
               </button>
 
               {showChatInput && (
-                <div className="absolute right-0 bottom-full mb-2 w-64 sm:w-72 bg-slate-900 border border-slate-700 rounded-2xl p-2.5 shadow-2xl z-50 animate-in zoom-in-95 fade-in duration-150">
-                  <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5 flex items-center justify-between">
-                    <span>Chat to Table</span>
-                    <button
-                      onClick={() => setShowChatInput(false)}
-                      className="text-slate-500 hover:text-white cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1 mb-2">
-                    {QUICK_CHATS.map((phrase) => (
-                      <button
-                        key={phrase}
-                        type="button"
-                        onClick={() => {
-                          onSendChat(phrase);
-                          setShowChatInput(false);
-                        }}
-                        className="text-[11px] bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white px-2 py-1 rounded-lg border border-slate-700 transition cursor-pointer"
-                      >
-                        {phrase}
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (customText.trim()) {
-                        onSendChat(customText.trim());
-                        setCustomText('');
-                        setShowChatInput(false);
-                      }
-                    }}
-                    className="flex items-center space-x-1"
-                  >
-                    <input
-                      type="text"
-                      maxLength={50}
-                      placeholder="Type a message..."
-                      value={customText}
-                      onChange={(e) => setCustomText(e.target.value)}
-                      autoFocus
-                      className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!customText.trim()}
-                      className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
+                <div className="absolute right-0 bottom-full mb-2 z-50 animate-in zoom-in-95 fade-in duration-150">
+                  <ChatReactionTray
+                    compact
+                    onSendChat={onSendChat}
+                    onClose={() => setShowChatInput(false)}
+                  />
                 </div>
               )}
             </div>
