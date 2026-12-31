@@ -104,6 +104,12 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
             </div>
           )}
 
+          {players.some((p) => !p.isSpectator && p.isBot) && (
+            <div className="px-3 py-2 rounded-lg bg-sky-950/60 border border-sky-500/40 text-sky-200 text-[11px] font-medium text-center">
+              🤖 Bot involved — this match was not counted in stats or leaderboard.
+            </div>
+          )}
+
           <div className="border-t border-slate-800 pt-3 flex items-center justify-between">
             <span className="text-xs text-slate-400">
               {isHost ? 'Return to lobby to start a new game.' : 'Waiting for host to return to lobby...'}
@@ -368,6 +374,13 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
             );
           })}
         </div>
+
+        {/* Bot Match Exclusion Notice */}
+        {isGameOver && players.some((p) => !p.isSpectator && p.isBot) && (
+          <div className="mt-2 px-3 py-2 rounded-lg bg-sky-950/60 border border-sky-500/40 text-sky-200 text-[11px] font-medium text-center">
+            🤖 Bot involved — this match was not counted in stats or leaderboard.
+          </div>
+        )}
 
         {/* Footer Actions */}
         <div className="border-t border-slate-800 pt-3 mt-auto flex items-center justify-between">

@@ -228,6 +228,14 @@ export const Lobby: React.FC<LobbyProps> = ({
             </div>
           </div>
 
+          {/* Bot Practice Notice */}
+          {activePlayers.some((p) => p.isBot) && (
+            <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-sky-950/60 border border-sky-500/40 text-sky-200 text-[11px] font-medium flex items-center space-x-1.5">
+              <Bot className="w-3.5 h-3.5 text-sky-300 flex-shrink-0" />
+              <span>Bot match — results will not be counted in stats or leaderboard.</span>
+            </div>
+          )}
+
           <div className="space-y-2 flex-1 overflow-y-auto max-h-[300px] pr-1">
             {players.map((p) => {
               const isMe = p.id === myPlayerId;

@@ -1051,6 +1051,7 @@ export class RoomDO extends DurableObject<Env> {
     this.state.gameWinnerId = null;
     this.state.matchId = crypto.randomUUID();
     this.state.matchRecorded = false;
+    this.state.hadBotInMatch = activePlayers.some((p) => Boolean(p.isBot));
     this.state.matchPlayerStats = {};
 
     // First dealer is host or first active player
@@ -1091,6 +1092,7 @@ export class RoomDO extends DurableObject<Env> {
     this.state.gameWinnerId = null;
     this.state.matchId = undefined;
     this.state.matchRecorded = false;
+    this.state.hadBotInMatch = false;
     this.state.matchPlayerStats = {};
     this.state.roundResults = null;
     this.state.hands = {};
@@ -2199,8 +2201,16 @@ export class RoomDO extends DurableObject<Env> {
       this.state.matchId = crypto.randomUUID();
     }
 
+    // Never record matches that involved any bot player (even if kicked mid-match)
+    const hasBotNow = this.state.players.some((p) => !p.isSpectator && Boolean(p.isBot));
+    if (this.state.hadBotInMatch || hasBotNow) {
+      this.state.matchRecorded = true;
+      this.addLog('🤖 Bot match finished — not counted toward stats or leaderboard.', 'system');
+      return;
+    }
+
     const seatedPlayers = this.state.players.filter((p) => !p.isSpectator && Boolean(p.userId));
-    if (seatedPlayers.length === 0) return;
+    if (seatedPlayers.length < 2) return;
 
     const winnerPlayer = this.state.players.find((p) => p.id === this.state.gameWinnerId) || null;
     const trackerMap = this.state.matchPlayerStats || {};

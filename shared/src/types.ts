@@ -173,6 +173,7 @@ export interface AuthoritativeGameState {
   gameWinnerId: string | null;
   matchId?: string;
   matchRecorded?: boolean;
+  hadBotInMatch?: boolean;
   matchPlayerStats?: Record<string, MatchPlayerStatTracker>;
   lastActiveTimestamp: number;
 }
