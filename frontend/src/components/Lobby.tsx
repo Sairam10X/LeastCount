@@ -14,6 +14,7 @@ import {
   Send,
   Settings as SettingsIcon,
   ShieldAlert,
+  UserPlus,
   UserX,
   Users,
 } from 'lucide-react';
@@ -27,12 +28,16 @@ interface LobbyProps {
   chatBubbles?: Record<string, { message: string; timestamp: number }>;
   voicePeers?: VoicePeerState[];
   speakingPlayerIds?: string[];
+  onlineFriendsCount?: number;
+  pendingFriendRequests?: number;
   onSendChat?: (message: string) => void;
   onUpdateSettings: (settings: Partial<GameSettings>) => void;
   onStartGame: () => void;
   onAddBot?: () => void;
   onKickPlayer: (playerId: string) => void;
   onViewPlayerStats?: (userId: string) => void;
+  onOpenFriends?: () => void;
+  onQuickAddFriend?: (userId: string, name: string) => void;
   onClaimHost?: () => void;
 }
 
@@ -45,12 +50,16 @@ export const Lobby: React.FC<LobbyProps> = ({
   chatBubbles,
   voicePeers = [],
   speakingPlayerIds = [],
+  onlineFriendsCount = 0,
+  pendingFriendRequests = 0,
   onSendChat,
   onUpdateSettings,
   onStartGame,
   onAddBot,
   onKickPlayer,
   onViewPlayerStats,
+  onOpenFriends,
+  onQuickAddFriend,
   onClaimHost,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -124,21 +133,42 @@ export const Lobby: React.FC<LobbyProps> = ({
       <div className="lg:col-span-6 flex flex-col space-y-4">
         {/* Room Code Card */}
         <div className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs uppercase font-extrabold text-slate-400 tracking-wider">
               Room Code
             </span>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center flex-wrap gap-1.5">
+              {onOpenFriends && (
+                <button
+                  type="button"
+                  onClick={onOpenFriends}
+                  className="relative flex items-center space-x-1 text-xs bg-emerald-600/20 hover:bg-emerald-600 text-emerald-200 hover:text-white px-2.5 py-1 rounded-lg border border-emerald-500/50 font-semibold transition active:scale-95 cursor-pointer"
+                  title="View, add, or invite friends"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Friends</span>
+                  {onlineFriendsCount > 0 && (
+                    <span className="text-[10px] font-bold bg-emerald-500/30 text-emerald-100 px-1 rounded-full leading-4">
+                      {onlineFriendsCount}
+                    </span>
+                  )}
+                  {pendingFriendRequests > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[9px] font-black px-1 rounded-full min-w-[16px] text-center leading-4">
+                      {pendingFriendRequests}
+                    </span>
+                  )}
+                </button>
+              )}
               <button
                 onClick={() => setShowQR(!showQR)}
-                className="flex items-center space-x-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg border border-slate-700 transition"
+                className="flex items-center space-x-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg border border-slate-700 transition cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5" />
                 <span>QR</span>
               </button>
               <button
                 onClick={copyLink}
-                className="flex items-center space-x-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg shadow transition active:scale-95"
+                className="flex items-center space-x-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg shadow transition active:scale-95 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copied!' : 'Copy Link'}</span>
@@ -267,15 +297,27 @@ export const Lobby: React.FC<LobbyProps> = ({
                     )}
                   </div>
 
-                  {isHost && !p.isHost && (
-                    <button
-                      onClick={() => onKickPlayer(p.id)}
-                      className="text-slate-400 hover:text-red-400 p-1 rounded hover:bg-slate-700/60 transition"
-                      title="Kick player"
-                    >
-                      <UserX className="w-4 h-4" />
-                    </button>
-                  )}
+                  <div className="flex items-center space-x-1 flex-shrink-0">
+                    {onQuickAddFriend && p.userId && !p.isBot && !isMe && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickAddFriend(p.userId!, p.name)}
+                        className="text-slate-400 hover:text-emerald-300 p-1 rounded hover:bg-emerald-950/60 transition cursor-pointer"
+                        title={`Add ${p.name} as friend`}
+                      >
+                        <UserPlus className="w-4 h-4" />
+                      </button>
+                    )}
+                    {isHost && !p.isHost && (
+                      <button
+                        onClick={() => onKickPlayer(p.id)}
+                        className="text-slate-400 hover:text-red-400 p-1 rounded hover:bg-slate-700/60 transition cursor-pointer"
+                        title="Kick player"
+                      >
+                        <UserX className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

@@ -9,7 +9,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PlayerStatsModal } from './components/PlayerStatsModal';
 import { FriendsModal } from './components/FriendsModal';
-import { dismissGameInvite, fetchMe, logoutAccount, sendFriendsHeartbeat } from './utils/api';
+import { ApiError, dismissGameInvite, fetchMe, logoutAccount, sendFriendRequest, sendFriendsHeartbeat } from './utils/api';
 import { findStickerByMessage } from './utils/reactions';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
@@ -1452,6 +1452,8 @@ export function App() {
               chatBubbles={chatBubbles}
               voicePeers={voicePeers}
               speakingPlayerIds={voice.speakingPlayerIds}
+              onlineFriendsCount={onlineFriendsCount}
+              pendingFriendRequests={pendingFriendRequests}
               onSendChat={sendChat}
               onUpdateSettings={updateSettings}
               onClaimHost={claimHost}
@@ -1459,6 +1461,18 @@ export function App() {
               onAddBot={addBot}
               onKickPlayer={kickPlayer}
               onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
+              onOpenFriends={() => setShowFriendsModal(true)}
+              onQuickAddFriend={async (userId, name) => {
+                try {
+                  const res = await sendFriendRequest({ userId });
+                  addToast(res.message || `Friend request sent to ${name}!`, 'success');
+                } catch (err) {
+                  addToast(
+                    err instanceof ApiError ? err.message : 'Could not send friend request.',
+                    'error'
+                  );
+                }
+              }}
             />
           </div>
         ) : (
