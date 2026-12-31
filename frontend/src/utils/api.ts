@@ -1,6 +1,10 @@
 import {
+  FriendProfile,
+  FriendRequestEntry,
+  GameInviteEntry,
   LeaderboardEntry,
   MatchHistoryEntry,
+  RelationshipStatus,
   UserProfile,
   UserStats,
 } from 'shared';
@@ -114,7 +118,81 @@ export function fetchPlayerStats(userId: string): Promise<{
   user: UserProfile;
   stats: UserStats;
   rank: number | null;
+  relationship: RelationshipStatus;
   recentMatches: MatchHistoryEntry[];
 }> {
   return apiFetch(`/api/stats/player/${encodeURIComponent(userId)}`);
+}
+
+// --- Friends, Presence & Game Invites ---
+
+export function sendFriendsHeartbeat(roomCode?: string | null): Promise<{
+  incomingRequests: number;
+  onlineFriends: number;
+  invites: GameInviteEntry[];
+}> {
+  return apiFetch('/api/friends/heartbeat', {
+    method: 'POST',
+    body: JSON.stringify({ roomCode: roomCode || null }),
+  });
+}
+
+export function fetchFriendsData(): Promise<{
+  friends: FriendProfile[];
+  incoming: FriendRequestEntry[];
+  outgoing: FriendRequestEntry[];
+  invites: GameInviteEntry[];
+}> {
+  return apiFetch('/api/friends');
+}
+
+export function fetchFriendsLeaderboard(): Promise<{
+  entries: LeaderboardEntry[];
+  myRank: LeaderboardEntry | null;
+}> {
+  return apiFetch('/api/friends/leaderboard');
+}
+
+export function sendFriendRequest(payload: {
+  username?: string;
+  userId?: string;
+}): Promise<{ status: RelationshipStatus; message: string }> {
+  return apiFetch('/api/friends/request', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function respondFriendRequest(
+  userId: string,
+  action: 'accept' | 'decline'
+): Promise<{ status: RelationshipStatus; message: string }> {
+  return apiFetch('/api/friends/respond', {
+    method: 'POST',
+    body: JSON.stringify({ userId, action }),
+  });
+}
+
+export function removeFriend(
+  userId: string
+): Promise<{ status: RelationshipStatus; ok: boolean }> {
+  return apiFetch(`/api/friends/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function sendGameInvite(
+  toUserId: string,
+  roomCode: string
+): Promise<{ ok: boolean; id: string; message: string }> {
+  return apiFetch('/api/friends/invite', {
+    method: 'POST',
+    body: JSON.stringify({ toUserId, roomCode }),
+  });
+}
+
+export function dismissGameInvite(inviteId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/friends/invites/${encodeURIComponent(inviteId)}/dismiss`, {
+    method: 'POST',
+  });
 }

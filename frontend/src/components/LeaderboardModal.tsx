@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LeaderboardEntry } from 'shared';
-import { fetchLeaderboard } from '../utils/api';
-import { Trophy, X } from 'lucide-react';
+import { fetchFriendsLeaderboard, fetchLeaderboard } from '../utils/api';
+import { Globe, Trophy, Users, X } from 'lucide-react';
 
 interface LeaderboardModalProps {
   isOpen: boolean;
@@ -16,6 +16,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   onClose,
   onViewPlayerStats,
 }) => {
+  const [scope, setScope] = useState<'global' | 'friends'>('global');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [myRank, setMyRank] = useState<LeaderboardEntry | null>(null);
   const [loading, setLoading] = useState(false);
@@ -23,14 +24,15 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    fetchLeaderboard()
+    const req = scope === 'friends' ? fetchFriendsLeaderboard() : fetchLeaderboard();
+    req
       .then((res) => {
         setEntries(res.entries);
         setMyRank(res.myRank);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [isOpen]);
+  }, [isOpen, scope]);
 
   if (!isOpen) return null;
 
@@ -49,6 +51,30 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             aria-label="Close"
           >
             <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Global / Friends Toggle */}
+        <div className="grid grid-cols-2 gap-1 bg-slate-950/70 p-1 rounded-xl border border-slate-800 mb-3 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setScope('global')}
+            className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              scope === 'global' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Global</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('friends')}
+            className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              scope === 'friends' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Friends</span>
           </button>
         </div>
 

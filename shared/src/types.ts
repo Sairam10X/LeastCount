@@ -266,6 +266,51 @@ export interface LeaderboardEntry {
   bestWinStreak: number;
 }
 
+// Friends, Presence & In-App Game Invites
+export type RelationshipStatus =
+  | 'none'
+  | 'self'
+  | 'friends'
+  | 'outgoing_pending'
+  | 'incoming_pending';
+
+export interface FriendProfile {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarEmoji: string;
+  online: boolean;
+  currentRoomCode: string | null;
+  lastSeenAt: number | null;
+  gamesPlayed: number;
+  gamesWon: number;
+  roundsWon: number;
+  roundWinRate: number;
+  avgRoundScore: number;
+  bestMatchScore: number | null;
+  since: number;
+}
+
+export interface FriendRequestEntry {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarEmoji: string;
+  direction: 'incoming' | 'outgoing';
+  createdAt: number;
+}
+
+export interface GameInviteEntry {
+  id: string;
+  fromUserId: string;
+  fromUsername: string;
+  fromDisplayName: string;
+  fromAvatarEmoji: string;
+  roomCode: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 /** Sanitized state delivered to an individual client */
 export interface PersonalizedGameState {
   roomCode: string;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, UserProfile, UserStats } from 'shared';
+import { DEFAULT_SETTINGS, GameInviteEntry, UserProfile, UserStats } from 'shared';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
 import { useVoiceChat } from './hooks/useVoiceChat';
@@ -8,7 +8,8 @@ import { AuthScreen } from './components/AuthScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PlayerStatsModal } from './components/PlayerStatsModal';
-import { fetchMe, logoutAccount } from './utils/api';
+import { FriendsModal } from './components/FriendsModal';
+import { dismissGameInvite, fetchMe, logoutAccount, sendFriendsHeartbeat } from './utils/api';
 import { findStickerByMessage } from './utils/reactions';
 import { Lobby } from './components/Lobby';
 import { OpponentView } from './components/OpponentView';
@@ -78,7 +79,56 @@ export function App() {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState<boolean>(false);
+  const [showFriendsModal, setShowFriendsModal] = useState<boolean>(false);
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
+  const [pendingFriendRequests, setPendingFriendRequests] = useState<number>(0);
+  const [onlineFriendsCount, setOnlineFriendsCount] = useState<number>(0);
+  const [incomingInvites, setIncomingInvites] = useState<GameInviteEntry[]>([]);
+
+  // Presence heartbeat & live friend request / game invite polling
+  useEffect(() => {
+    if (!authUser) {
+      setPendingFriendRequests(0);
+      setOnlineFriendsCount(0);
+      setIncomingInvites([]);
+      return;
+    }
+
+    let active = true;
+    const pingPresence = () => {
+      if (document.visibilityState !== 'visible') return;
+      sendFriendsHeartbeat(roomCode)
+        .then((res) => {
+          if (!active) return;
+          setPendingFriendRequests(res.incomingRequests);
+          setOnlineFriendsCount(res.onlineFriends);
+          setIncomingInvites(res.invites);
+        })
+        .catch(() => {});
+    };
+
+    pingPresence();
+    const interval = window.setInterval(pingPresence, 25000);
+    document.addEventListener('visibilitychange', pingPresence);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', pingPresence);
+    };
+  }, [authUser, roomCode]);
+
+  const handleJoinRoomByCode = (code: string) => {
+    const cleanCode = code.trim().toUpperCase();
+    if (!cleanCode || cleanCode === roomCode) return;
+    if (roomCode) {
+      voice.leaveVoice();
+      leaveRoom();
+    }
+    setNeedsJoinPrompt(false);
+    setHasSubmittedJoin(false);
+    setSelectedCardIds([]);
+    setRoomCode(cleanCode);
+  };
 
   const [playerName, setPlayerName] = useState<string>(() => getStoredPlayerName() || '');
   const [joinLinkNameInput, setJoinLinkNameInput] = useState<string>(() => getStoredPlayerName() || '');
@@ -831,6 +881,32 @@ export function App() {
                       type="button"
                       role="menuitem"
                       onClick={() => {
+                        setShowFriendsModal(true);
+                        setShowNavMenu(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between transition cursor-pointer"
+                    >
+                      <span className="flex items-center space-x-2.5">
+                        <Users className="w-4 h-4 text-emerald-400" />
+                        <span>Friends</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        {pendingFriendRequests > 0 && (
+                          <span className="text-[10px] font-black bg-rose-500 text-white px-1.5 py-0.5 rounded-full">
+                            {pendingFriendRequests}
+                          </span>
+                        )}
+                        {onlineFriendsCount > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.5 rounded-full">
+                            {onlineFriendsCount}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
                         setShowLeaderboardModal(true);
                         setShowNavMenu(false);
                       }}
@@ -988,6 +1064,57 @@ export function App() {
         </div>
       )}
 
+      {/* In-App Friend Game Invites Banner */}
+      {authUser && incomingInvites.filter((inv) => inv.roomCode !== roomCode).length > 0 && (
+        <div className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-[85] flex flex-col gap-2 max-w-sm ml-auto">
+          {incomingInvites
+            .filter((inv) => inv.roomCode !== roomCode)
+            .slice(0, 2)
+            .map((inv) => (
+              <div
+                key={inv.id}
+                className="p-3 rounded-2xl bg-slate-900/95 border-2 border-amber-400/70 shadow-2xl backdrop-blur flex items-center justify-between gap-2.5 animate-in slide-in-from-bottom-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-2xl flex-shrink-0">{inv.fromAvatarEmoji}</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">
+                      {inv.fromDisplayName} invited you!
+                    </div>
+                    <div className="text-[11px] font-mono font-bold text-amber-300">
+                      Room {inv.roomCode}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissGameInvite(inv.id).catch(() => {});
+                      setIncomingInvites((prev) => prev.filter((x) => x.id !== inv.id));
+                      handleJoinRoomByCode(inv.roomCode);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                  >
+                    Join
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissGameInvite(inv.id).catch(() => {});
+                      setIncomingInvites((prev) => prev.filter((x) => x.id !== inv.id));
+                    }}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white cursor-pointer"
+                    aria-label="Dismiss invite"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
+
       {/* TOAST NOTIFICATIONS */}
       <div className="fixed top-14 left-3 right-3 sm:left-auto sm:right-4 z-50 flex flex-col items-end space-y-2 pointer-events-none">
         {toasts.map((toast) => (
@@ -1055,6 +1182,20 @@ export function App() {
                   >
                     <User className="w-3.5 h-3.5 text-emerald-400" />
                     <span className="hidden sm:inline">Stats</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFriendsModal(true)}
+                    className="relative px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer"
+                    title="Friends"
+                  >
+                    <Users className="w-3.5 h-3.5 text-sky-400" />
+                    <span className="hidden sm:inline">Friends</span>
+                    {(pendingFriendRequests > 0 || incomingInvites.length > 0) && (
+                      <span className="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[9px] font-black px-1 rounded-full min-w-[16px] text-center leading-4">
+                        {pendingFriendRequests + incomingInvites.length}
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1569,8 +1710,22 @@ export function App() {
             onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
           />
 
+          <FriendsModal
+            isOpen={showFriendsModal}
+            currentUserId={authUser.id}
+            currentRoomCode={roomCode}
+            onClose={() => setShowFriendsModal(false)}
+            onJoinRoom={handleJoinRoomByCode}
+            onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
+            onBadgeChange={(count, invs) => {
+              setPendingFriendRequests(count);
+              setIncomingInvites(invs);
+            }}
+          />
+
           <PlayerStatsModal
             userId={viewingPlayerId}
+            currentRoomCode={roomCode}
             onClose={() => setViewingPlayerId(null)}
           />
         </>

@@ -5,6 +5,11 @@ import {
   UserProfile,
   UserStats,
 } from 'shared';
+import {
+  clearUserPresence,
+  getRelationshipStatus,
+  handleFriendsRequest,
+} from './friends';
 
 const SESSION_COOKIE_NAME = 'lc_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -744,6 +749,10 @@ export async function handleApiRequest(request: Request, db: D1Database | undefi
 
   // POST /api/auth/logout
   if (path === '/api/auth/logout' && method === 'POST') {
+    const currentUser = await getAuthenticatedUser(request, db);
+    if (currentUser) {
+      await clearUserPresence(db, currentUser.id);
+    }
     const rawToken = getSessionTokenFromRequest(request);
     if (rawToken) {
       await deleteSession(db, rawToken);
@@ -853,6 +862,10 @@ export async function handleApiRequest(request: Request, db: D1Database | undefi
     return jsonResponse({ matches });
   }
 
+  // Friends, Presence & In-App Game Invite routes
+  const friendsRes = await handleFriendsRequest(request, db, user);
+  if (friendsRes) return friendsRes;
+
   // GET /api/stats/leaderboard
   if (path === '/api/stats/leaderboard' && method === 'GET') {
     const data = await getLeaderboard(db, user.id);
@@ -871,16 +884,18 @@ export async function handleApiRequest(request: Request, db: D1Database | undefi
       return jsonResponse({ error: 'Player not found.' }, 404);
     }
 
-    const [targetStats, recentMatches, lb] = await Promise.all([
+    const [targetStats, recentMatches, lb, relationship] = await Promise.all([
       getUserStats(db, targetUserId),
       getUserMatchHistory(db, targetUserId, 10),
       getLeaderboard(db, targetUserId),
+      getRelationshipStatus(db, user.id, targetUserId),
     ]);
 
     return jsonResponse({
       user: mapUserRow(targetRow),
       stats: targetStats,
       rank: lb.myRank?.rank ?? null,
+      relationship,
       recentMatches,
     });
   }
