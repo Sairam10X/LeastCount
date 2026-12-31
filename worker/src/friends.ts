@@ -5,6 +5,7 @@ import {
   LeaderboardEntry,
   RelationshipStatus,
   UserProfile,
+  UserSearchResult,
 } from 'shared';
 
 const ONLINE_THRESHOLD_MS = 70_000; // 70s window (client heartbeats every 25s)
@@ -333,6 +334,91 @@ export async function handleFriendsRequest(
   if (path === '/api/friends/leaderboard' && method === 'GET') {
     const data = await getFriendsLeaderboard(db, user.id);
     return jsonResponse(data);
+  }
+
+  // GET /api/friends/search?q=... — search available user accounts (empty query lists top/online users)
+  if (path === '/api/friends/search' && method === 'GET') {
+    const rawQ = (url.searchParams.get('q') || '').trim().replace(/^@/, '').toLowerCase();
+    const pattern = `%${rawQ}%`;
+
+    const queryResult = rawQ
+      ? await db
+          .prepare(
+            `SELECT
+               u.id AS user_id, u.username, u.display_name, u.avatar_emoji,
+               p.last_seen_at,
+               COALESCE(s.games_played, 0) AS games_played,
+               COALESCE(s.games_won, 0) AS games_won,
+               f.status AS rel_status,
+               f.requested_by AS rel_requested_by
+             FROM users u
+             LEFT JOIN user_presence p ON p.user_id = u.id
+             LEFT JOIN user_stats s ON s.user_id = u.id
+             LEFT JOIN friendships f
+               ON f.user_a = (CASE WHEN u.id < ? THEN u.id ELSE ? END)
+              AND f.user_b = (CASE WHEN u.id < ? THEN ? ELSE u.id END)
+             WHERE u.id != ?
+               AND (u.username_lower LIKE ? OR LOWER(u.display_name) LIKE ?)
+             ORDER BY
+               CASE WHEN p.last_seen_at >= ? THEN 0 ELSE 1 END ASC,
+               COALESCE(s.games_played, 0) DESC,
+               u.display_name ASC
+             LIMIT 25`
+          )
+          .bind(
+            user.id, user.id, user.id, user.id,
+            user.id, pattern, pattern, now - ONLINE_THRESHOLD_MS
+          )
+          .all<Record<string, unknown>>()
+      : await db
+          .prepare(
+            `SELECT
+               u.id AS user_id, u.username, u.display_name, u.avatar_emoji,
+               p.last_seen_at,
+               COALESCE(s.games_played, 0) AS games_played,
+               COALESCE(s.games_won, 0) AS games_won,
+               f.status AS rel_status,
+               f.requested_by AS rel_requested_by
+             FROM users u
+             LEFT JOIN user_presence p ON p.user_id = u.id
+             LEFT JOIN user_stats s ON s.user_id = u.id
+             LEFT JOIN friendships f
+               ON f.user_a = (CASE WHEN u.id < ? THEN u.id ELSE ? END)
+              AND f.user_b = (CASE WHEN u.id < ? THEN ? ELSE u.id END)
+             WHERE u.id != ?
+             ORDER BY
+               CASE WHEN p.last_seen_at >= ? THEN 0 ELSE 1 END ASC,
+               COALESCE(s.games_played, 0) DESC,
+               u.display_name ASC
+             LIMIT 25`
+          )
+          .bind(user.id, user.id, user.id, user.id, user.id, now - ONLINE_THRESHOLD_MS)
+          .all<Record<string, unknown>>();
+
+    const users: UserSearchResult[] = (queryResult.results || []).map((r) => {
+      const lastSeenAt =
+        r.last_seen_at === null || r.last_seen_at === undefined ? null : Number(r.last_seen_at);
+      const online = lastSeenAt !== null && now - lastSeenAt <= ONLINE_THRESHOLD_MS;
+      let relationship: RelationshipStatus = 'none';
+      if (r.rel_status === 'accepted') {
+        relationship = 'friends';
+      } else if (r.rel_status === 'pending') {
+        relationship =
+          String(r.rel_requested_by) === user.id ? 'outgoing_pending' : 'incoming_pending';
+      }
+      return {
+        userId: String(r.user_id),
+        username: String(r.username),
+        displayName: String(r.display_name),
+        avatarEmoji: String(r.avatar_emoji || DEFAULT_AVATAR),
+        online,
+        gamesPlayed: Number(r.games_played || 0),
+        gamesWon: Number(r.games_won || 0),
+        relationship,
+      };
+    });
+
+    return jsonResponse({ users });
   }
 
   // POST /api/friends/request — send friend request by username or userId

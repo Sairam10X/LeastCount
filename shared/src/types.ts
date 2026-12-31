@@ -311,6 +311,17 @@ export interface GameInviteEntry {
   expiresAt: number;
 }
 
+export interface UserSearchResult {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarEmoji: string;
+  online: boolean;
+  gamesPlayed: number;
+  gamesWon: number;
+  relationship: RelationshipStatus;
+}
+
 /** Sanitized state delivered to an individual client */
 export interface PersonalizedGameState {
   roomCode: string;

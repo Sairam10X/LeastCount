@@ -6,6 +6,7 @@ import {
   MatchHistoryEntry,
   RelationshipStatus,
   UserProfile,
+  UserSearchResult,
   UserStats,
 } from 'shared';
 
@@ -195,4 +196,11 @@ export function dismissGameInvite(inviteId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/api/friends/invites/${encodeURIComponent(inviteId)}/dismiss`, {
     method: 'POST',
   });
+}
+
+export function searchUsersForFriends(
+  query: string
+): Promise<{ users: UserSearchResult[] }> {
+  const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+  return apiFetch(`/api/friends/search${qs}`);
 }

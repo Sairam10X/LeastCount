@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FriendProfile,
   FriendRequestEntry,
   GameInviteEntry,
   LeaderboardEntry,
+  UserSearchResult,
 } from 'shared';
 import {
   ApiError,
@@ -12,13 +13,16 @@ import {
   fetchFriendsLeaderboard,
   removeFriend,
   respondFriendRequest,
+  searchUsersForFriends,
   sendFriendRequest,
   sendGameInvite,
 } from '../utils/api';
 import {
   Check,
+  Search,
   Send,
   Trophy,
+  UserCheck,
   UserMinus,
   UserPlus,
   Users,
@@ -52,7 +56,11 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [addUsername, setAddUsername] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<UserSearchResult[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [invitedIds, setInvitedIds] = useState<Record<string, boolean>>({});
@@ -84,26 +92,104 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     if (!isOpen) return;
     setFeedback(null);
     setInvitedIds({});
+    setSearchQuery('');
+    setSearchOpen(false);
     loadAll();
   }, [isOpen, loadAll]);
 
+  // Close search dropdown when clicking outside
+  useEffect(() => {
+    if (!searchOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [searchOpen]);
+
+  // Debounced live search of available user accounts
+  useEffect(() => {
+    if (!isOpen || !searchOpen) return;
+    let active = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchUsersForFriends(searchQuery)
+        .then((res) => {
+          if (active) setSearchResults(res.users);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setSearching(false);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, searchOpen, searchQuery]);
+
   if (!isOpen) return null;
 
-  const handleAddFriend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = addUsername.trim();
-    if (!clean) return;
+  const handleSendRequestToUser = async (target: UserSearchResult) => {
     setFeedback(null);
-    setBusyId('add');
+    setBusyId(target.userId);
     try {
-      const res = await sendFriendRequest({ username: clean });
+      const res = await sendFriendRequest({ userId: target.userId });
+      setSearchResults((prev) =>
+        prev.map((u) => (u.userId === target.userId ? { ...u, relationship: res.status } : u))
+      );
       setFeedback({ type: 'ok', text: res.message });
-      setAddUsername('');
       await loadAll();
     } catch (err) {
       setFeedback({
         type: 'err',
         text: err instanceof ApiError ? err.message : 'Could not send friend request.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCancelFromSearch = async (target: UserSearchResult) => {
+    setBusyId(target.userId);
+    setFeedback(null);
+    try {
+      await removeFriend(target.userId);
+      setSearchResults((prev) =>
+        prev.map((u) => (u.userId === target.userId ? { ...u, relationship: 'none' } : u))
+      );
+      setFeedback({ type: 'ok', text: `Cancelled request to ${target.displayName}.` });
+      await loadAll();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to cancel.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAcceptFromSearch = async (target: UserSearchResult) => {
+    setBusyId(target.userId);
+    setFeedback(null);
+    try {
+      const res = await respondFriendRequest(target.userId, 'accept');
+      setSearchResults((prev) =>
+        prev.map((u) => (u.userId === target.userId ? { ...u, relationship: res.status } : u))
+      );
+      setFeedback({ type: 'ok', text: `You are now friends with ${target.displayName}!` });
+      await loadAll();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Action failed.',
       });
     } finally {
       setBusyId(null);
@@ -210,25 +296,132 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
           </button>
         </div>
 
-        {/* Add Friend Form */}
-        <form onSubmit={handleAddFriend} className="flex items-center gap-2 mb-3">
-          <input
-            type="text"
-            maxLength={21}
-            placeholder="Add friend by @username..."
-            value={addUsername}
-            onChange={(e) => setAddUsername(e.target.value)}
-            className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          <button
-            type="submit"
-            disabled={!addUsername.trim() || busyId === 'add'}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer flex-shrink-0"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Add</span>
-          </button>
-        </form>
+        {/* Live Search Bar of Available User Accounts */}
+        <div className="relative mb-3" ref={searchBoxRef}>
+          <div className="relative flex items-center">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              maxLength={30}
+              placeholder="Search players by name or @username..."
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearchOpen(false);
+              }}
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            {(searchQuery || searchOpen) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchOpen(false);
+                }}
+                className="p-1 absolute right-2 text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {searchOpen && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl max-h-60 overflow-y-auto divide-y divide-slate-800/80">
+              {searching && searchResults.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">Searching players...</div>
+              ) : searchResults.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-500">
+                  {searchQuery.trim()
+                    ? `No players found matching "${searchQuery.trim()}"`
+                    : 'No other accounts registered yet.'}
+                </div>
+              ) : (
+                searchResults.map((u) => (
+                  <div
+                    key={u.userId}
+                    className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-900/90 transition"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchOpen(false);
+                        onViewPlayerStats(u.userId);
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+                      title={`View ${u.displayName}'s stats`}
+                    >
+                      <div className="relative flex-shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center text-lg">
+                          {u.avatarEmoji}
+                        </div>
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-950 ${
+                            u.online ? 'bg-emerald-400' : 'bg-slate-500'
+                          }`}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white group-hover:text-emerald-300 group-hover:underline truncate">
+                          {u.displayName}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate">
+                          @{u.username} · {u.gamesWon}W / {u.gamesPlayed}G
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex-shrink-0">
+                      {u.relationship === 'none' && (
+                        <button
+                          type="button"
+                          disabled={busyId === u.userId}
+                          onClick={() => handleSendRequestToUser(u)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>Add</span>
+                        </button>
+                      )}
+                      {u.relationship === 'outgoing_pending' && (
+                        <button
+                          type="button"
+                          disabled={busyId === u.userId}
+                          onClick={() => handleCancelFromSearch(u)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950/80 text-amber-300 border border-amber-500/40 text-[11px] font-bold cursor-pointer"
+                          title="Click to cancel request"
+                        >
+                          Sent
+                        </button>
+                      )}
+                      {u.relationship === 'incoming_pending' && (
+                        <button
+                          type="button"
+                          disabled={busyId === u.userId}
+                          onClick={() => handleAcceptFromSearch(u)}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>Accept</span>
+                        </button>
+                      )}
+                      {u.relationship === 'friends' && (
+                        <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold inline-flex items-center space-x-1">
+                          <UserCheck className="w-3 h-3" />
+                          <span>Friends</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
 
         {feedback && (
           <div
