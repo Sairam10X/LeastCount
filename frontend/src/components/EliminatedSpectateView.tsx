@@ -132,33 +132,31 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
           )}
 
           {onSendChat && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowChatInput(!showChatInput)}
-                className={`p-1.5 rounded-lg border transition shadow cursor-pointer ${
-                  showChatInput
-                    ? 'bg-indigo-600 text-white border-indigo-400'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                }`}
-                title="Send Chat Message"
-              >
-                <MessageSquare className="w-4 h-4" />
-              </button>
-
-              {showChatInput && (
-                <div className="absolute right-0 bottom-full mb-2 z-50 animate-in zoom-in-95 fade-in duration-150">
-                  <ChatReactionTray
-                    compact
-                    onSendChat={onSendChat}
-                    onClose={() => setShowChatInput(false)}
-                  />
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowChatInput(!showChatInput)}
+              className={`p-1.5 rounded-lg border transition shadow cursor-pointer ${
+                showChatInput
+                  ? 'bg-indigo-600 text-white border-indigo-400'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+              }`}
+              title="Send Chat Message"
+            >
+              <MessageSquare className="w-4 h-4" />
+            </button>
           )}
         </div>
       </div>
+
+      {/* Centered, Viewport-Safe Chat & Stickers Tray (matches PlayerHand — never clips off-screen) */}
+      {showChatInput && onSendChat && (
+        <div className="relative z-50 w-full max-w-xl px-2 sm:px-4 mb-2 animate-in slide-in-from-bottom-2 fade-in duration-150">
+          <ChatReactionTray
+            onSendChat={onSendChat}
+            onClose={() => setShowChatInput(false)}
+          />
+        </div>
+      )}
 
       {/* Spectated Hand Display (or Prompt) */}
       {spectatedPlayer && spectatedHand ? (

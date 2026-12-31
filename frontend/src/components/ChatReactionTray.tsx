@@ -31,11 +31,11 @@ export const ChatReactionTray: React.FC<ChatReactionTrayProps> = ({
     >
       {/* Tabs + Close */}
       <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-lg border border-slate-800">
+        <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-950/70 p-0.5 rounded-lg border border-slate-800 min-w-0">
           <button
             type="button"
             onClick={() => setTab('stickers')}
-            className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer ${
+            className={`px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
               tab === 'stickers' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -45,7 +45,7 @@ export const ChatReactionTray: React.FC<ChatReactionTrayProps> = ({
           <button
             type="button"
             onClick={() => setTab('funny')}
-            className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+            className={`px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
               tab === 'funny' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -54,7 +54,7 @@ export const ChatReactionTray: React.FC<ChatReactionTrayProps> = ({
           <button
             type="button"
             onClick={() => setTab('emojis')}
-            className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer ${
+            className={`px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer whitespace-nowrap ${
               tab === 'emojis' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
           >

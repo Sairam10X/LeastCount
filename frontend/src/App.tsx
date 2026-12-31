@@ -601,10 +601,14 @@ export function App() {
         }`}
     >
       {/* HEADER NAVBAR */}
-      <header className="relative z-50 w-full px-2.5 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 flex-shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+      <header className="relative z-50 w-full px-2 py-1.5 sm:px-6 sm:py-2 bg-slate-950/85 backdrop-blur border-b border-slate-800/80 flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
           <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0 drop-shadow-md" />
-          <span className="font-black text-sm sm:text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent whitespace-nowrap">
+          <span
+            className={`font-black text-sm sm:text-lg tracking-wide bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent whitespace-nowrap ${
+              roomCode ? 'hidden sm:inline' : ''
+            }`}
+          >
             Least Count
           </span>
           {roomCode && (
@@ -617,10 +621,12 @@ export function App() {
               <span className="hidden md:inline bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 whitespace-nowrap">
                 R{gameState.roundNumber}
               </span>
-              <span className="bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/40 text-[10px] sm:text-xs whitespace-nowrap">
-                Score: {myPlayer?.score ?? 0}
+              <span className="bg-amber-500/20 text-amber-300 font-bold px-1.5 sm:px-2 py-0.5 rounded border border-amber-500/40 text-[10px] sm:text-xs whitespace-nowrap">
+                <span className="hidden sm:inline">Score: </span>
+                <span className="sm:hidden">Pts: </span>
+                {myPlayer?.score ?? 0}
                 {!gameState.settings.singleRoundMode && (
-                  <span className="text-amber-400/80 font-normal ml-0.5">/{gameState.settings.gameTargetScore}</span>
+                  <span className="text-amber-400/80 font-normal">/{gameState.settings.gameTargetScore}</span>
                 )}
               </span>
             </div>
