@@ -64,6 +64,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [invitedIds, setInvitedIds] = useState<Record<string, boolean>>({});
+  const onBadgeChangeRef = useRef(onBadgeChange);
+  useEffect(() => {
+    onBadgeChangeRef.current = onBadgeChange;
+  }, [onBadgeChange]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -77,7 +81,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       setOutgoing(fData.outgoing);
       setInvites(fData.invites);
       setLbEntries(lbData.entries);
-      onBadgeChange?.(fData.incoming.length, fData.invites);
+      onBadgeChangeRef.current?.(fData.incoming.length, fData.invites);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -86,7 +90,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [onBadgeChange]);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -95,7 +99,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     setSearchQuery('');
     setSearchOpen(false);
     loadAll();
-  }, [isOpen, loadAll]);
+    // Only reset & load when modal opens — never on parent re-renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Close search dropdown when clicking outside
   useEffect(() => {

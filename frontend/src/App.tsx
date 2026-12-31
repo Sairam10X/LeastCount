@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, GameInviteEntry, UserProfile, UserStats } from 'shared';
 import { useGameSocket } from './hooks/useGameSocket';
 import { useSound } from './hooks/useSound';
@@ -116,6 +116,11 @@ export function App() {
       document.removeEventListener('visibilitychange', pingPresence);
     };
   }, [authUser, roomCode]);
+
+  const handleFriendsBadgeChange = useCallback((count: number, invs: GameInviteEntry[]) => {
+    setPendingFriendRequests(count);
+    setIncomingInvites(invs);
+  }, []);
 
   const handleJoinRoomByCode = (code: string) => {
     const cleanCode = code.trim().toUpperCase();
@@ -1717,10 +1722,7 @@ export function App() {
             onClose={() => setShowFriendsModal(false)}
             onJoinRoom={handleJoinRoomByCode}
             onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
-            onBadgeChange={(count, invs) => {
-              setPendingFriendRequests(count);
-              setIncomingInvites(invs);
-            }}
+            onBadgeChange={handleFriendsBadgeChange}
           />
 
           <PlayerStatsModal
