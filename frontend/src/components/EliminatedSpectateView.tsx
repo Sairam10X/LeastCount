@@ -37,9 +37,11 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
   const [showChatInput, setShowChatInput] = useState(false);
   const selfSticker = findStickerByMessage(chatMessage);
 
-  const spectatedPlayer = activeOpponents.find((p) => p.id === spectatingPlayerId) || null;
+  const humanOpponents = activeOpponents.filter((o) => !o.isBot);
+  const spectatedPlayer = humanOpponents.find((p) => p.id === spectatingPlayerId) || null;
   const isLocked = Boolean(spectatingPlayerId && spectatedPlayer);
-  const allPrivate = activeOpponents.length > 0 && activeOpponents.every((o) => o.allowSpectate === false);
+  const allPrivate = humanOpponents.length > 0 && humanOpponents.every((o) => o.allowSpectate === false);
+  const onlyBotsRemain = activeOpponents.length > 0 && humanOpponents.length === 0;
 
   return (
     <div className="w-full flex flex-col items-center pb-1 pt-0 select-none relative flex-shrink-0">
@@ -92,7 +94,7 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         {/* Player Selection Pills + Chat */}
         <div className="flex items-center flex-wrap gap-1 relative">
           {!isLocked &&
-            activeOpponents.map((opp) => {
+            humanOpponents.map((opp) => {
               const isPrivate = opp.allowSpectate === false;
               return (
                 <button
@@ -188,7 +190,9 @@ export const EliminatedSpectateView: React.FC<EliminatedSpectateViewProps> = ({
         </div>
       ) : (
         <div className="w-full max-w-md mx-auto py-3 px-4 rounded-xl bg-slate-900/60 border border-slate-700/60 text-center text-xs text-slate-300">
-          {allPrivate ? (
+          {onlyBotsRemain ? (
+            <>🤖 Only bot players remain — bot hands cannot be spectated.</>
+          ) : allPrivate ? (
             <>🔒 All active players have disabled spectating for their hands.</>
           ) : (
             <>👁️ Pick <strong>1 active player</strong> above (or tap their avatar) to view their cards for this round. Locked until the next round!</>

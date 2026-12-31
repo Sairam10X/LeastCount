@@ -254,6 +254,7 @@ export function getPersonalizedState(
         p.id === targetPlayer.spectatingPlayerId &&
         !p.isEliminated &&
         !p.isSpectator &&
+        !p.isBot &&
         p.allowSpectate !== false &&
         p.id !== targetPlayerId
     );
@@ -311,6 +312,7 @@ export function getPersonalizedState(
     userId: p.userId,
     name: p.name,
     avatarEmoji: p.avatarEmoji,
+    isBot: Boolean(p.isBot),
     isHost: p.isHost,
     connected: p.connected,
     isSpectator: p.isSpectator,
@@ -319,7 +321,7 @@ export function getPersonalizedState(
     roundScores: p.roundScores,
     isEliminated: p.isEliminated,
     hasRejoined: Boolean(p.hasRejoined),
-    allowSpectate: p.allowSpectate !== false,
+    allowSpectate: p.isBot ? false : p.allowSpectate !== false,
   }));
 
   return {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { GameSettings, PlayerPublic, VoicePeerState } from 'shared';
 import { QRCodeSVG } from 'qrcode.react';
 import {
+  Bot,
   Check,
   Copy,
   Crown,
@@ -29,6 +30,7 @@ interface LobbyProps {
   onSendChat?: (message: string) => void;
   onUpdateSettings: (settings: Partial<GameSettings>) => void;
   onStartGame: () => void;
+  onAddBot?: () => void;
   onKickPlayer: (playerId: string) => void;
   onViewPlayerStats?: (userId: string) => void;
   onClaimHost?: () => void;
@@ -46,6 +48,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onSendChat,
   onUpdateSettings,
   onStartGame,
+  onAddBot,
   onKickPlayer,
   onViewPlayerStats,
   onClaimHost,
@@ -168,18 +171,31 @@ export const Lobby: React.FC<LobbyProps> = ({
 
         {/* Players List Card */}
         <div className="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3 mb-3 flex-wrap">
             <div className="flex items-center space-x-2">
               <Users className="w-5 h-5 text-indigo-400" />
               <h3 className="font-bold text-sm sm:text-base text-white">
                 Joined Players ({activePlayers.length}/{localSettings.maxPlayers})
               </h3>
             </div>
-            {activePlayers.length < 2 && (
-              <span className="text-xs text-amber-400 animate-pulse font-medium">
-                Waiting for at least 2 players...
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {isHost && onAddBot && activePlayers.length < localSettings.maxPlayers && (
+                <button
+                  type="button"
+                  onClick={onAddBot}
+                  className="flex items-center space-x-1 text-xs font-bold bg-sky-600/25 hover:bg-sky-600 text-sky-200 hover:text-white px-2.5 py-1 rounded-lg border border-sky-400/50 transition active:scale-95 cursor-pointer"
+                  title="Add a computer bot player"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>+ Add Bot</span>
+                </button>
+              )}
+              {activePlayers.length < 2 && (
+                <span className="text-[11px] text-amber-400 animate-pulse font-medium">
+                  Need 2+
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2 flex-1 overflow-y-auto max-h-[300px] pr-1">
@@ -223,6 +239,12 @@ export const Lobby: React.FC<LobbyProps> = ({
                       ) : (
                         <span title={isSpeaking ? 'Speaking' : 'In voice'}><Mic className={`w-3.5 h-3.5 ${isSpeaking ? 'text-emerald-400 animate-pulse' : 'text-sky-400'}`} /></span>
                       )
+                    )}
+                    {p.isBot && (
+                      <span className="flex items-center space-x-1 text-[10px] bg-sky-500/20 text-sky-300 border border-sky-400/50 font-black px-1.5 py-0.5 rounded">
+                        <Bot className="w-3 h-3" />
+                        <span>BOT</span>
+                      </span>
                     )}
                     {p.isHost && (
                       <span className="flex items-center space-x-1 text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded">

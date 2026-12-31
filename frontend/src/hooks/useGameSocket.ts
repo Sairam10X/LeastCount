@@ -370,6 +370,10 @@ export function useGameSocket(roomCode: string | null, enabled = true) {
     send({ type: 'restart_game' });
   }, [send]);
 
+  const addBot = useCallback(() => {
+    send({ type: 'add_bot' });
+  }, [send]);
+
   const kickPlayer = useCallback(
     (playerId: string) => {
       send({ type: 'kick_player', playerId });
@@ -521,6 +525,7 @@ export function useGameSocket(roomCode: string | null, enabled = true) {
     nextRound,
     restartGame,
     rejoinGame,
+    addBot,
     kickPlayer,
     discardCards,
     drawCard,

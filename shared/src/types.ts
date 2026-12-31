@@ -68,6 +68,7 @@ export interface PlayerPublic {
   userId?: string;
   name: string;
   avatarEmoji?: string;
+  isBot?: boolean;
   isHost: boolean;
   connected: boolean;
   isSpectator: boolean;
@@ -157,6 +158,7 @@ export interface AuthoritativeGameState {
   turnPhase: TurnPhase;
   turnStartTime: number | null;
   turnExpiresAt: number | null;
+  botMoveAt?: number | null;
   dealerPlayerId: string | null;
   hands: Record<string, Card[]>; // Secret!
   stock: Card[]; // Secret!
@@ -324,6 +326,7 @@ export type ClientMessage =
   | { type: 'next_round' }
   | { type: 'restart_game' }
   | { type: 'rejoin_game' }
+  | { type: 'add_bot' }
   | { type: 'kick_player'; playerId: string }
   | { type: 'discard'; cardIds: string[]; seq: number }
   | { type: 'draw'; source: 'stock' | 'discard'; discardCardId?: string; seq: number }

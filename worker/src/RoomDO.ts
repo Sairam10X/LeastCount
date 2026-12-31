@@ -10,8 +10,10 @@ import {
   VoicePeerState,
   VoiceSignal,
   chooseAutoDiscard,
+  calculateHandTotal,
   createDeck,
   dealCards,
+  getCardValue,
   getNextTurnPlayerId,
   getPersonalizedState,
   isCardJoker,
@@ -39,6 +41,16 @@ interface WebSocketAttachment {
 
 const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours idle cleanup
 const EMPTY_GAME_OVER_TIMEOUT_MS = 15 * 60 * 1000; // 15 min cleanup for finished rooms with nobody connected
+const BOT_THINK_MS = 1100; // Natural pause before bot plays a turn
+const BOT_NAMES = [
+  'RoboAce',
+  'ChipBot',
+  'JokerBot',
+  'CardShark AI',
+  'LuckyByte',
+  'BluffBot',
+  'DeckBot',
+];
 
 export class RoomDO extends DurableObject<Env> {
   private state!: AuthoritativeGameState;
@@ -136,14 +148,17 @@ export class RoomDO extends DurableObject<Env> {
     this.state.lastActiveTimestamp = now;
     await this.ctx.storage.put('state', this.state);
 
-    // Always schedule an alarm: turn timer if shorter & active, otherwise idle/game-over cleanup
+    // Always schedule an alarm: bot move / turn timer if shorter & active, otherwise idle/game-over cleanup
     let nextAlarmAt: number;
-    if (
-      this.state.status === 'playing' &&
-      this.state.turnExpiresAt &&
-      this.state.turnExpiresAt > now
-    ) {
-      nextAlarmAt = this.state.turnExpiresAt;
+    if (this.state.status === 'playing') {
+      const candidates: number[] = [];
+      if (this.state.turnExpiresAt && this.state.turnExpiresAt > now) {
+        candidates.push(this.state.turnExpiresAt);
+      }
+      if (this.state.botMoveAt && this.state.botMoveAt > now && this.isCurrentTurnBot()) {
+        candidates.push(this.state.botMoveAt);
+      }
+      nextAlarmAt = candidates.length > 0 ? Math.min(...candidates) : now + IDLE_TIMEOUT_MS;
     } else if (this.state.status === 'game_over') {
       nextAlarmAt = now + EMPTY_GAME_OVER_TIMEOUT_MS;
     } else {
@@ -331,7 +346,18 @@ export class RoomDO extends DurableObject<Env> {
       this.state = saved;
       this.isLoaded = true;
 
-      // 2. Check turn timer expiration
+      // 2. Execute scheduled bot move if due (and at least 1 human is connected)
+      if (
+        this.state.status === 'playing' &&
+        this.state.botMoveAt &&
+        Date.now() >= this.state.botMoveAt &&
+        this.isCurrentTurnBot()
+      ) {
+        await this.executeBotMove();
+        return;
+      }
+
+      // 3. Check turn timer expiration
       if (
         this.state.status === 'playing' &&
         this.state.turnExpiresAt &&
@@ -341,7 +367,7 @@ export class RoomDO extends DurableObject<Env> {
         return;
       }
 
-      // 3. Otherwise reschedule the next cleanup alarm
+      // 4. Otherwise reschedule the next cleanup alarm
       const nextAlarmAt =
         this.state.status === 'game_over'
           ? (this.state.lastActiveTimestamp || Date.now()) + EMPTY_GAME_OVER_TIMEOUT_MS
@@ -357,12 +383,16 @@ export class RoomDO extends DurableObject<Env> {
   private async handleClientMessage(ws: WebSocket, msg: ClientMessage): Promise<void> {
     if (msg.type === 'ping') {
       ws.send(JSON.stringify({ type: 'pong' }));
-      if (
-        this.state.status === 'playing' &&
-        this.state.turnExpiresAt &&
-        Date.now() >= this.state.turnExpiresAt
-      ) {
-        await this.handleTurnTimeout();
+      if (this.state.status === 'playing') {
+        if (
+          this.state.botMoveAt &&
+          Date.now() >= this.state.botMoveAt &&
+          this.isCurrentTurnBot()
+        ) {
+          await this.executeBotMove();
+        } else if (this.state.turnExpiresAt && Date.now() >= this.state.turnExpiresAt) {
+          await this.handleTurnTimeout();
+        }
       }
       return;
     }
@@ -414,6 +444,9 @@ export class RoomDO extends DurableObject<Env> {
         break;
       case 'rejoin_game':
         await this.handleRejoinGame(ws, player);
+        break;
+      case 'add_bot':
+        await this.handleAddBot(ws, player);
         break;
       case 'kick_player':
         await this.handleKickPlayer(ws, player, msg.playerId);
@@ -468,17 +501,17 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private ensureHostAssigned(): PlayerInternal | null {
-    const connectedNonSpectators = this.state.players.filter(
-      (p) => p.connected && !p.isSpectator
+    const connectedHumans = this.state.players.filter(
+      (p) => p.connected && !p.isSpectator && !p.isBot
     );
-    const hasConnectedHost = connectedNonSpectators.some((p) => p.isHost);
-    if (hasConnectedHost || connectedNonSpectators.length === 0) {
+    const hasConnectedHost = connectedHumans.some((p) => p.isHost);
+    if (hasConnectedHost || connectedHumans.length === 0) {
       return null;
     }
 
-    // Prefer connected, active (non-eliminated) players over eliminated players
-    const activePlayers = connectedNonSpectators.filter((p) => !p.isEliminated);
-    const nextHost = activePlayers.length > 0 ? activePlayers[0] : connectedNonSpectators[0];
+    // Prefer connected, active (non-eliminated) human players over eliminated players
+    const activeHumans = connectedHumans.filter((p) => !p.isEliminated);
+    const nextHost = activeHumans.length > 0 ? activeHumans[0] : connectedHumans[0];
 
     for (const p of this.state.players) {
       p.isHost = false;
@@ -769,6 +802,62 @@ export class RoomDO extends DurableObject<Env> {
     };
 
     this.addLog(`${player.name} updated game settings.`, 'system');
+    await this.saveState();
+    this.broadcastSync();
+  }
+
+  private async handleAddBot(ws: WebSocket, player: PlayerInternal): Promise<void> {
+    if (!player.isHost) {
+      this.sendError(ws, 'Only the host can add bot players.');
+      return;
+    }
+    if (this.state.status !== 'lobby') {
+      this.sendError(ws, 'Bots can only be added in the lobby.');
+      return;
+    }
+
+    const seatedCount = this.state.players.filter((p) => !p.isSpectator).length;
+    if (seatedCount >= this.state.settings.maxPlayers) {
+      this.sendError(ws, `Room is full (${this.state.settings.maxPlayers} max players).`);
+      return;
+    }
+
+    const usedNames = new Set(this.state.players.map((p) => p.name.toLowerCase()));
+    let botName = BOT_NAMES.find((n) => !usedNames.has(n.toLowerCase()));
+    if (!botName) {
+      let num = 1;
+      while (usedNames.has(`bot ${num}`)) num++;
+      botName = `Bot ${num}`;
+    }
+
+    const botId = `bot-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    const botPlayer: PlayerInternal = {
+      id: botId,
+      name: botName,
+      avatarEmoji: '🤖',
+      isBot: true,
+      isHost: false,
+      connected: true,
+      isSpectator: false,
+      cardCount: 0,
+      score: 0,
+      roundScores: [],
+      isEliminated: false,
+      allowSpectate: false, // Bots can never be spectated
+      sessionToken: `bot-tok-${botId}`,
+    };
+
+    this.state.players.push(botPlayer);
+    this.addLog(`🤖 ${botPlayer.name} (Bot) joined the lobby.`, 'system');
+
+    if (
+      this.state.players.filter((p) => !p.isSpectator).length > 5 &&
+      this.state.settings.deckMode === 'single'
+    ) {
+      this.state.settings.deckMode = 'double';
+      this.addLog('Settings auto-updated to Multi-deck (104 cards) for >5 players.', 'system');
+    }
+
     await this.saveState();
     this.broadcastSync();
   }
@@ -1125,6 +1214,194 @@ export class RoomDO extends DurableObject<Env> {
       this.state.turnStartTime = null;
       this.state.turnExpiresAt = null;
     }
+    this.scheduleBotTurnIfNeeded();
+  }
+
+  private isCurrentTurnBot(): boolean {
+    if (this.state.status !== 'playing' || !this.state.currentTurnPlayerId) return false;
+    const p = this.state.players.find((pl) => pl.id === this.state.currentTurnPlayerId);
+    return Boolean(p && p.isBot && !p.isEliminated && !p.isSpectator);
+  }
+
+  private scheduleBotTurnIfNeeded(): void {
+    const hasConnectedHuman = this.state.players.some(
+      (p) => !p.isBot && !p.isSpectator && p.connected
+    );
+    if (this.isCurrentTurnBot() && hasConnectedHuman) {
+      this.state.botMoveAt = Date.now() + BOT_THINK_MS;
+    } else {
+      this.state.botMoveAt = null;
+    }
+  }
+
+  private async executeBotMove(): Promise<void> {
+    if (this.state.status !== 'playing' || !this.state.currentTurnPlayerId) return;
+    const bot = this.state.players.find((p) => p.id === this.state.currentTurnPlayerId);
+    if (!bot || !bot.isBot || bot.isEliminated || bot.isSpectator) {
+      this.state.botMoveAt = null;
+      return;
+    }
+
+    const hasConnectedHuman = this.state.players.some(
+      (p) => !p.isBot && !p.isSpectator && p.connected
+    );
+    if (!hasConnectedHuman) {
+      this.state.botMoveAt = null;
+      return;
+    }
+
+    this.state.botMoveAt = null;
+    const hand = this.state.hands[bot.id] || [];
+    const handTotal = calculateHandTotal(hand, this.state.settings, this.state.cutJoker);
+    const showLimit = this.state.settings.showLimit;
+    const canBotShow = showLimit <= 0 || handTotal <= showLimit;
+
+    // 1. Smart SHOW check: call Show when hand is very low (avoid reckless wrong shows)
+    const shouldCallShow =
+      canBotShow &&
+      (handTotal <= 4 || (handTotal <= 7 && this.state.roundNumber >= 2 && Math.random() < 0.7));
+
+    if (shouldCallShow) {
+      await this.resolveShowForPlayer(bot, handTotal);
+      return;
+    }
+
+    if (hand.length === 0) {
+      const nextPlayerId = getNextTurnPlayerId(this.state.players, bot.id);
+      this.state.currentTurnPlayerId = nextPlayerId;
+      this.state.turnPhase = 'action';
+      this.state.actionSeq++;
+      this.setTurnTimer();
+      await this.saveState();
+      this.broadcastSync();
+      return;
+    }
+
+    // 2. Group hand cards by rank to leverage multi-card discards and level matches
+    const topCardBefore =
+      this.state.discardPile.length > 0
+        ? this.state.discardPile[this.state.discardPile.length - 1]
+        : null;
+    const isTopJoker =
+      topCardBefore !== null && isCardJoker(topCardBefore, this.state.settings, this.state.cutJoker);
+
+    const groups = new Map<string, { cards: Card[]; totalVal: number; isJoker: boolean; isMatch: boolean }>();
+    for (const card of hand) {
+      const isJ = isCardJoker(card, this.state.settings, this.state.cutJoker);
+      const val = getCardValue(card, this.state.settings, this.state.cutJoker);
+      const existing = groups.get(card.rank) || {
+        cards: [],
+        totalVal: 0,
+        isJoker: isJ,
+        isMatch: topCardBefore !== null && (card.rank === topCardBefore.rank || isJ || isTopJoker),
+      };
+      existing.cards.push(card);
+      existing.totalVal += val;
+      groups.set(card.rank, existing);
+    }
+
+    // Prefer non-joker groups (unless entire hand is jokers)
+    const nonJokerGroups = Array.from(groups.values()).filter((g) => !g.isJoker);
+    const pool = nonJokerGroups.length > 0 ? nonJokerGroups : Array.from(groups.values());
+
+    // Rank score: total points shed + bonus for matching top discard (free no-draw turn!)
+    pool.sort((a, b) => {
+      const scoreA = a.totalVal + (a.isMatch ? 4 : 0) + (a.cards.length > 1 ? 1.5 : 0);
+      const scoreB = b.totalVal + (b.isMatch ? 4 : 0) + (b.cards.length > 1 ? 1.5 : 0);
+      return scoreB - scoreA;
+    });
+
+    const chosenGroup = pool[0];
+    const discarded = chosenGroup.cards;
+    const discardedIds = new Set(discarded.map((c) => c.id));
+    const cardNames = discarded.map((c) => `${c.rank}${c.suit === 'JOKER' ? '★' : c.suit}`).join(' ');
+
+    // Remove discarded cards from hand & add to discard pile
+    const remainingHand = hand.filter((c) => !discardedIds.has(c.id));
+    this.state.hands[bot.id] = remainingHand;
+    this.state.discardPile.push(...discarded);
+    this.state.lastDiscard = {
+      playerId: bot.id,
+      playerName: bot.name,
+      cards: discarded,
+    };
+
+    const isDiscardJoker = isCardJoker(discarded[0], this.state.settings, this.state.cutJoker);
+    const isLevelMatch =
+      topCardBefore !== null &&
+      (discarded[0].rank === topCardBefore.rank || isDiscardJoker || isTopJoker);
+
+    if (isLevelMatch) {
+      this.state.availablePickupCards = null;
+      this.state.lastAction = {
+        playerId: bot.id,
+        playerName: bot.name,
+        type: 'match_discard',
+        discardedCards: discarded,
+        timestamp: Date.now(),
+      };
+      this.addLog(`🤖 ${bot.name} matched [${cardNames}] — no draw!`);
+    } else {
+      // Decide smart draw source: take topCardBefore if joker, <= 3 pts, or pairs with hand & <= 7 pts
+      let takeDiscard = false;
+      if (topCardBefore) {
+        const topVal = getCardValue(topCardBefore, this.state.settings, this.state.cutJoker);
+        const topIsJoker = isCardJoker(topCardBefore, this.state.settings, this.state.cutJoker);
+        const pairsWithHand = remainingHand.some((c) => c.rank === topCardBefore.rank);
+        if (topIsJoker || topVal <= 3 || (pairsWithHand && topVal <= 7)) {
+          takeDiscard = true;
+        }
+      }
+
+      if (takeDiscard && topCardBefore) {
+        const idx = this.state.discardPile.findIndex((c) => c.id === topCardBefore.id);
+        if (idx !== -1) {
+          this.state.discardPile.splice(idx, 1);
+        }
+        this.state.hands[bot.id].push(topCardBefore);
+        this.state.lastAction = {
+          playerId: bot.id,
+          playerName: bot.name,
+          type: 'draw_discard',
+          discardedCards: discarded,
+          drawSource: 'discard',
+          pickedCard: topCardBefore,
+          timestamp: Date.now(),
+        };
+        const pName = `${topCardBefore.rank}${topCardBefore.suit === 'JOKER' ? '★' : topCardBefore.suit}`;
+        this.addLog(`🤖 ${bot.name} discarded [${cardNames}] & picked ${pName}.`);
+      } else {
+        const reshuffleResult = reshuffleStockIfNeeded(this.state.stock, this.state.discardPile);
+        if (reshuffleResult.reshuffled) {
+          this.state.stock = reshuffleResult.stock;
+          this.state.discardPile = reshuffleResult.discardPile;
+          this.addLog('Stock exhausted! Reshuffled discard pile into new stock.', 'system');
+        }
+        const drawn = this.state.stock.pop();
+        if (drawn) {
+          this.state.hands[bot.id].push(drawn);
+        }
+        this.state.lastAction = {
+          playerId: bot.id,
+          playerName: bot.name,
+          type: 'draw_stock',
+          discardedCards: discarded,
+          drawSource: 'stock',
+          timestamp: Date.now(),
+        };
+        this.addLog(`🤖 ${bot.name} discarded [${cardNames}] & drew from stock.`);
+      }
+      this.state.availablePickupCards = null;
+    }
+
+    const nextPlayerId = getNextTurnPlayerId(this.state.players, bot.id);
+    this.state.currentTurnPlayerId = nextPlayerId;
+    this.state.turnPhase = 'action';
+    this.state.actionSeq++;
+    this.setTurnTimer();
+
+    await this.saveState();
+    this.broadcastSync();
   }
 
   private async handleDiscard(
@@ -1361,6 +1638,10 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
 
+    await this.resolveShowForPlayer(player, validation.handTotal ?? 0);
+  }
+
+  private async resolveShowForPlayer(player: PlayerInternal, handTotal: number): Promise<void> {
     // Resolve show
     const playersForScoring = this.state.players
       .filter((p) => !p.isSpectator)
@@ -1417,6 +1698,7 @@ export class RoomDO extends DurableObject<Env> {
 
     this.state.roundResults = result;
     this.state.turnExpiresAt = null;
+    this.state.botMoveAt = null;
 
     if (result.isSuccessfulShow) {
       this.addLog(
@@ -1425,7 +1707,7 @@ export class RoomDO extends DurableObject<Env> {
       );
     } else {
       this.addLog(
-        `💥 WRONG SHOW! ${player.name} called with total ${validation.handTotal} but was beaten or tied! Added +${this.state.settings.wrongShowPenalty} penalty.`,
+        `💥 WRONG SHOW! ${player.name} called with total ${handTotal} but was beaten or tied! Added +${this.state.settings.wrongShowPenalty} penalty.`,
         'show'
       );
     }
@@ -1435,7 +1717,7 @@ export class RoomDO extends DurableObject<Env> {
       !this.state.settings.singleRoundMode &&
       result.eliminatedPlayerIds.some((id) => {
         const p = this.state.players.find((pl) => pl.id === id);
-        return Boolean(p && !p.hasRejoined);
+        return Boolean(p && !p.isBot && !p.hasRejoined);
       });
 
     if (result.gameWinnerId && !canSomeoneRejoinToContinue) {
@@ -1725,6 +2007,10 @@ export class RoomDO extends DurableObject<Env> {
       this.sendError(ws, 'Selected player is not currently active in this round.');
       return;
     }
+    if (target.isBot) {
+      this.sendError(ws, 'Bot players cannot be spectated.');
+      return;
+    }
     if (target.allowSpectate === false) {
       this.sendError(ws, `${target.name} has disabled spectating.`);
       return;
@@ -1916,7 +2202,7 @@ export class RoomDO extends DurableObject<Env> {
     const seatedPlayers = this.state.players.filter((p) => !p.isSpectator && Boolean(p.userId));
     if (seatedPlayers.length === 0) return;
 
-    const winnerPlayer = seatedPlayers.find((p) => p.id === this.state.gameWinnerId) || null;
+    const winnerPlayer = this.state.players.find((p) => p.id === this.state.gameWinnerId) || null;
     const trackerMap = this.state.matchPlayerStats || {};
 
     // Rank players: winner first, then non-eliminated before eliminated, then lowest score

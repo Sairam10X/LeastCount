@@ -211,6 +211,7 @@ export function App() {
     startGame,
     nextRound,
     restartGame,
+    addBot,
     kickPlayer,
     discardCards,
     drawCard,
@@ -318,6 +319,21 @@ export function App() {
     gameState?.currentTurnPlayerId,
     gameState?.turnDurationSeconds,
     gameState?.settings.turnTimerSeconds,
+    pingNow,
+  ]);
+
+  // Smooth bot turn nudge so bots play promptly even if DO alarm scheduler jitters
+  useEffect(() => {
+    if (gameState?.status !== 'playing' || !gameState.currentTurnPlayerId) return;
+    const currentP = gameState.players.find((p) => p.id === gameState.currentTurnPlayerId);
+    if (!currentP?.isBot) return;
+    const t = window.setTimeout(() => pingNow(), 1350);
+    return () => window.clearTimeout(t);
+  }, [
+    gameState?.status,
+    gameState?.currentTurnPlayerId,
+    gameState?.actionSeq,
+    gameState?.players,
     pingNow,
   ]);
 
@@ -1294,6 +1310,7 @@ export function App() {
               onUpdateSettings={updateSettings}
               onClaimHost={claimHost}
               onStartGame={startGame}
+              onAddBot={addBot}
               onKickPlayer={kickPlayer}
               onViewPlayerStats={(userId) => setViewingPlayerId(userId)}
             />
@@ -1609,6 +1626,11 @@ export function App() {
                         ) : (
                           <span className="font-bold text-sm text-white truncate max-w-[150px]">
                             {p.name} {isMe && '(You)'}
+                          </span>
+                        )}
+                        {p.isBot && (
+                          <span className="text-[9px] font-black bg-sky-500/20 text-sky-300 border border-sky-400/50 px-1.5 py-0.5 rounded">
+                            BOT
                           </span>
                         )}
                         {p.isHost && (

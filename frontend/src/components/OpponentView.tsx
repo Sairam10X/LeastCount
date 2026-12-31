@@ -1,6 +1,6 @@
 import React from 'react';
 import { PlayerPublic } from 'shared';
-import { Eye, EyeOff, Mic, MicOff, UserX } from 'lucide-react';
+import { Bot, Eye, EyeOff, Mic, MicOff, UserX } from 'lucide-react';
 
 interface OpponentViewProps {
   player: PlayerPublic;
@@ -37,7 +37,8 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
   onViewStats,
   onSpectate,
 }) => {
-  const isSpectateBlocked = player.allowSpectate === false;
+  const isBot = Boolean(player.isBot);
+  const isSpectateBlocked = isBot || player.allowSpectate === false;
   const isClickableForSpectate =
     canSpectate && !player.isEliminated && !player.isSpectator && !isSpectateLocked && !isSpectateBlocked;
 
@@ -47,6 +48,8 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
       title={
         isBeingSpectated
           ? `Watching ${player.name} for this round`
+          : canSpectate && isBot && !player.isEliminated
+          ? 'Bot players cannot be spectated'
           : canSpectate && isSpectateBlocked && !player.isEliminated && !player.isSpectator
           ? `${player.name} disabled spectating`
           : isClickableForSpectate
@@ -128,6 +131,12 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
               {player.name}
             </span>
           )}
+          {player.isBot && (
+            <span className="bg-sky-500/25 text-sky-300 border border-sky-400/50 text-[8px] font-black px-1 rounded flex-shrink-0 inline-flex items-center gap-0.5" title="Computer Bot">
+              <Bot className="w-2.5 h-2.5" />
+              <span>BOT</span>
+            </span>
+          )}
           {player.isHost && (
             <span className="bg-amber-500 text-slate-950 text-[9px] font-black px-1 rounded flex-shrink-0" title="Host">
               H
@@ -179,8 +188,8 @@ export const OpponentView: React.FC<OpponentViewProps> = ({
         )}
         {canSpectate && !player.isEliminated && !player.isSpectator && isSpectateBlocked && (
           <span className="text-[9px] font-semibold flex items-center space-x-0.5 mt-0.5 text-slate-500">
-            <EyeOff className="w-2.5 h-2.5" />
-            <span>Private</span>
+            {isBot ? <Bot className="w-2.5 h-2.5" /> : <EyeOff className="w-2.5 h-2.5" />}
+            <span>{isBot ? 'No Spectate' : 'Private'}</span>
           </span>
         )}
       </div>

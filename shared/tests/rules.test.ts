@@ -384,4 +384,82 @@ describe('Rules Engine Validations', () => {
     );
     expect(disabledView.canRejoin).toBe(false);
   });
+
+  it('never exposes bot player hands via spectating and always marks bots allowSpectate=false', () => {
+    const authState: AuthoritativeGameState = {
+      roomCode: 'BOTS',
+      status: 'playing',
+      roundNumber: 1,
+      settings: { ...DEFAULT_SETTINGS },
+      players: [
+        {
+          id: 'p1',
+          name: 'Human',
+          isHost: true,
+          connected: true,
+          isSpectator: false,
+          cardCount: 5,
+          score: 0,
+          roundScores: [],
+          isEliminated: false,
+          sessionToken: 't1',
+        },
+        {
+          id: 'bot1',
+          name: 'RoboAce',
+          isBot: true,
+          isHost: false,
+          connected: true,
+          isSpectator: false,
+          cardCount: 5,
+          score: 0,
+          roundScores: [],
+          isEliminated: false,
+          allowSpectate: true, // even if mistakenly true, engine enforces false
+          sessionToken: 'bt1',
+        },
+        {
+          id: 'spec1',
+          name: 'Watcher',
+          isHost: false,
+          connected: true,
+          isSpectator: true,
+          cardCount: 0,
+          score: 0,
+          roundScores: [],
+          isEliminated: false,
+          spectatingPlayerId: 'bot1',
+          sessionToken: 'ts1',
+        },
+      ],
+      currentTurnPlayerId: 'bot1',
+      turnPhase: 'action',
+      turnStartTime: null,
+      turnExpiresAt: null,
+      dealerPlayerId: 'p1',
+      hands: {
+        p1: [{ id: 'c1', suit: 'H', rank: '4' }],
+        bot1: [{ id: 'c2', suit: 'S', rank: 'A' }],
+      },
+      stock: [],
+      discardPile: [{ id: 'd1', suit: 'D', rank: '7' }],
+      cutJoker: null,
+      lastDiscard: null,
+      lastAction: null,
+      availablePickupCards: null,
+      roundResults: null,
+      activityLog: [],
+      actionSeq: 1,
+      gameWinnerId: null,
+      lastActiveTimestamp: 1000,
+    };
+
+    const specView = getPersonalizedState(authState, 'spec1');
+    expect(specView.spectatingPlayerId).toBeNull();
+    expect(specView.spectatedHand).toBeNull();
+    expect(specView.spectatedHandTotal).toBeNull();
+    const botPublic = specView.players.find((p) => p.id === 'bot1');
+    expect(botPublic?.isBot).toBe(true);
+    expect(botPublic?.allowSpectate).toBe(false);
+  });
 });
